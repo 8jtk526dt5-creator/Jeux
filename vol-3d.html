@@ -361,8 +361,8 @@ function reset(){
   speed=28;vspd=0;prevY=py;dist=0;alive=true;propA=0;
   // Caméra directement derrière l'avion dès le départ (pas de lerp initial)
   const bx=Math.sin(yaw),bz=Math.cos(yaw);
-  CAM=v3(px-bx*38,py+10,pz-bz*38);
-  TAR=v3(px+bx*10,py-1,pz+bz*10);
+  CAM=v3(px-bx*28,py+7,pz-bz*28);
+  TAR=v3(px+bx*8,py-1,pz+bz*8);
   camTX=CAM.x;camTY=CAM.y;camTZ=CAM.z;
   lkTX=TAR.x;lkTY=TAR.y;lkTZ=TAR.z;
   document.getElementById('res').style.display='none';
@@ -504,40 +504,79 @@ function update(dt){
 
   // Stabilisateur
   if(K.st){
-    if(!K.up&&!K.dn)pitch*=Math.pow(.02,dt);
-    if(!K.lt&&!K.rt)roll*=Math.pow(.02,dt);
+    if(!K.up&&!K.dn)pitch*=Math.pow(.04,dt);
+    if(!K.lt&&!K.rt)roll*=Math.pow(.04,dt);
   }
 
-  // Tangage / roulis
-  const tPitch=(K.up-K.dn)*.5;
-  const tRoll=(K.lt-K.rt)*.65;
-  pitch+=(tPitch-pitch)*Math.min(1,dt*3.5);pitch=Math.max(-.55,Math.min(.55,pitch));
-  roll+=(tRoll-roll)*Math.min(1,dt*3.5);roll=Math.max(-.7,Math.min(.7,roll));
-  yaw+=roll*dt*.75;
+  // Tangage / roulis — réponse plus douce et réaliste
+  const tPitch=(K.up-K.dn)*.42;
+  const tRoll=(K.lt-K.rt)*.60;
+  pitch+=(tPitch-pitch)*Math.min(1,dt*2.8);pitch=Math.max(-.52,Math.min(.52,pitch));
+  roll+=(tRoll-roll)*Math.min(1,dt*2.8);roll=Math.max(-.65,Math.min(.65,roll));
+  // Le virage se fait via le roulis (coordinated turn)
+  yaw+=Math.sin(roll)*dt*1.1*(speed/35);
 
-  // Vitesse
-  const tSpd=(K.bo?55:30)-pitch*20;
-  speed+=(tSpd-speed)*Math.min(1,dt*1.2);speed=Math.max(12,Math.min(60,speed));
+  // ── Physique de vol réaliste ──────────────────────────
+  // Vitesse en "unités monde/s" ; *6 = km/h affiché
+  // Croisière cible ≈ 30-35 u/s (180-210 km/h)
+  const onGround=py<=1.5;
+  const thrust=K.bo?2.2:1.0; // poussée normalisée
 
-  // Position avion
-  const sy=Math.sin(yaw),cy2=Math.cos(yaw),sp=Math.sin(pitch)*.6;
-  const fl2=Math.sqrt(sy*sy+sp*sp+cy2*cy2);
-  px+=sy/fl2*speed*dt; py+=sp/fl2*speed*dt; pz+=cy2/fl2*speed*dt;
+  // Traînée : équilibre atteint à ~32 u/s sans boost
+  // drag(32)=thrust → k = 1.0/32² ≈ 0.000977
+  const dragK=0.00098;
+  const drag=speed*speed*dragK;
+
+  // Portance (croît avec v² et angle d'attaque)
+  const aoa=pitch;
+  const liftCoef=Math.max(0,Math.min(1.5, 0.95+aoa*2.8));
+  // lift(32)≈gravity → liftK = 4.2/(32²*0.95) ≈ 0.00431
+  const liftK=0.0043;
+  const lift=speed*speed*liftCoef*liftK;
+  const gravity=4.2; // m/s² simplifié
+
+  if(onGround){
+    // Roulement au sol
+    const rollResist=0.06;
+    const accel=thrust-drag-rollResist;
+    speed+=accel*dt*32; // facteur d'échelle pour accél réaliste
+    speed=Math.max(0,Math.min(55,speed));
+    // Décollage si vitesse suffit (>22u ≈ 132 km/h) et nez relevé
+    const canLift=speed>22&&pitch>0.08;
+    if(canLift){py+=lift*dt*0.5;} else {py=1.5;vspd=0;}
+    const sy2=Math.sin(yaw),cy2=Math.cos(yaw);
+    px+=sy2*speed*dt; pz+=cy2*speed*dt;
+  } else {
+    // Vol en croisière
+    const accel=(thrust-drag)*28; // accél en u/s²
+    speed+=accel*dt;speed=Math.max(8,Math.min(55,speed));
+    const sy2=Math.sin(yaw),cy2=Math.cos(yaw);
+    const sp=Math.sin(pitch);
+    const hSpd=Math.cos(pitch)*speed;
+    px+=sy2*hSpd*dt; pz+=cy2*hSpd*dt;
+    // Vertical : portance-gravité + composante pitch
+    const netVert=(lift-gravity)+sp*speed*0.5;
+    vspd+=netVert*dt;
+    vspd=Math.max(-22,Math.min(22,vspd));
+    vspd*=Math.pow(0.90,dt);
+    py+=vspd*dt;
+  }
+
   dist+=speed*dt; propA+=dt*speed*1.6;
-  vspd=(py-prevY)/Math.max(dt,.001);prevY=py;
+  prevY=py;
 
   // Sol
   if(py<=1.5){
     const nc=nearestCity();
     checkLand(nc.c);
-    if(!landDone){py=1.5;if(Math.abs(pitch)>.18||speed>38)end(false,'sol');}
+    if(!landDone){py=1.5;vspd=0;if(Math.abs(pitch)>.18||speed>42)end(false,'sol');}
   }
-  py=Math.min(py,350);
+  py=Math.min(py,380);
 
   // Caméra souple — 38u derrière, 10u devant
   const bx=Math.sin(yaw),bz=Math.cos(yaw);
-  camTX=px-bx*38; camTY=py+10; camTZ=pz-bz*38;
-  lkTX=px+bx*10;  lkTY=py-1; lkTZ=pz+bz*10;
+  camTX=px-bx*28; camTY=py+7; camTZ=pz-bz*28;
+  lkTX=px+bx*8;   lkTY=py-1; lkTZ=pz+bz*8;
   const L=Math.min(1,dt*5);
   CAM.x+=(camTX-CAM.x)*L; CAM.y+=(camTY-CAM.y)*L; CAM.z+=(camTZ-CAM.z)*L;
   TAR.x+=(lkTX-TAR.x)*L;  TAR.y+=(lkTY-TAR.y)*L;  TAR.z+=(lkTZ-TAR.z)*L;
@@ -680,7 +719,7 @@ function drawTree(t){
 }
 
 function drawPlane(){
-  const S=4.5; // scale avion (plus grand)
+  const S=2.8; // scale avion (taille réaliste)
   const M0=mMul(mT(px,py,pz),mRY(-yaw),mRX(-pitch*.95),mRZ(-roll));
   const P=(...args)=>mMul(M0,...args);
 
@@ -757,14 +796,25 @@ function drawPlane(){
     }
   });
 
-  // ── Train d'atterrissage principal ───────────────────
-  [-S*1.4,S*1.4].forEach(z=>{
-    box(P(mT(S*.1,-S*.52,z)),S*.08,S*.65,S*.08,0,0,22);
-    cyl(P(mT(S*.1,-S*.92,z),mRX(Math.PI/2)),S*.2,S*.2,8,0,0,15);
-  });
-  // Train avant
-  box(P(mT(S*3.2,-S*.38,0)),S*.07,S*.48,S*.07,0,0,22);
-  cyl(P(mT(S*3.2,-S*.7,0),mRX(Math.PI/2)),S*.14,S*.14,8,0,0,15);
+  // ── Train d'atterrissage (sorti si py<8, rentré sinon) ─
+  const gearOut=py<8;
+  const gearFrac=gearOut?1:Math.max(0,1-(py-8)/4); // 0=rentré, 1=sorti
+  if(gearFrac>0.05){
+    // Jambes principales
+    [-S*1.4,S*1.4].forEach(z=>{
+      const jH=S*.65*gearFrac;
+      box(P(mT(S*.1,-S*.45-jH*.5,z)),S*.08,jH,S*.08,0,0,22);
+      // Roue (pneu noir + jante grise)
+      cyl(P(mT(S*.1,-S*.45-jH,z),mRX(Math.PI/2)),S*.22*gearFrac,S*.12,8,0,0,15);
+      cyl(P(mT(S*.1,-S*.45-jH,z),mRX(Math.PI/2)),S*.14*gearFrac,S*.14,6,0,0,55);
+    });
+    // Jambe avant
+    const jH2=S*.48*gearFrac;
+    box(P(mT(S*3.2,-S*.3-jH2*.5,0)),S*.07,jH2,S*.07,0,0,22);
+    // Roue avant
+    cyl(P(mT(S*3.2,-S*.3-jH2,0),mRX(Math.PI/2)),S*.17*gearFrac,S*.10,8,0,0,15);
+    cyl(P(mT(S*3.2,-S*.3-jH2,0),mRX(Math.PI/2)),S*.10*gearFrac,S*.12,6,0,0,55);
+  }
 
   // ── Feux de navigation ───────────────────────────────
   // Vert droite, rouge gauche, blanc queue
@@ -916,7 +966,7 @@ function drawScene(){
       const alpha=Math.max(0,0.35*(1-py/120));
       const scale=1+py*.015;
       cx.save();cx.globalAlpha=alpha;
-      cx.beginPath();cx.ellipse(shadowPt[0],shadowPt[1],28*FL/(shadowPt[2]*scale),7*FL/(shadowPt[2]*scale),roll*.3,0,Math.PI*2);
+      cx.beginPath();cx.ellipse(shadowPt[0],shadowPt[1],18*FL/(shadowPt[2]*scale),5*FL/(shadowPt[2]*scale),roll*.3,0,Math.PI*2);
       cx.fillStyle='#1a2808';cx.fill();cx.restore();
     }
   }
