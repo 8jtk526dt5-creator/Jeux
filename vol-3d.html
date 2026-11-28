@@ -3,23 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Vol 3D v9</title>
+<title>Vol 3D v12</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}
 canvas{display:block;width:100%;height:100%}
 #ui{position:fixed;inset:0;pointer-events:none;font-family:system-ui,sans-serif}
-/* HUD */
-#hud{position:absolute;top:10px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 12px}
-.hp{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:6px 14px;color:#fff}
-.hl{font-size:9px;text-transform:uppercase;letter-spacing:.08em;opacity:.55}
-.hv{font-size:19px;font-weight:700}
-#comp{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px}
-#comprose{width:72px;height:72px;position:relative}
-#comprose canvas{width:72px;height:72px;display:block}
+/* HUD principal — tout en canvas */
+#hudCanvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+/* Boîtes texte classiques conservées mais redessinées */
+#hud{position:absolute;top:10px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 10px}
+.hp{background:rgba(0,8,20,.7);border:1px solid rgba(100,180,255,.2);border-radius:8px;padding:5px 12px;color:#fff;backdrop-filter:blur(4px)}
+.hl{font-size:8px;text-transform:uppercase;letter-spacing:.1em;opacity:.5;color:#8cf}
+.hv{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+/* Boussole et horizon sur canvas dédié */
+#comp{display:none} /* remplacé par hudCanvas */
+#comprose{display:none}
 #cdist{font-size:11px;background:rgba(0,0,0,.55);color:#fff;padding:1px 10px;border-radius:20px}
 #cname{font-size:11px;color:#ffd24f;margin-top:1px;display:none}
-#ahCanvas{position:absolute;top:52px;left:10px;width:80px;height:80px;pointer-events:none}
+#ahCanvas{display:none} /* remplacé par hudCanvas */
 /* Approche */
 #appr{display:none;position:absolute;top:80px;right:10px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 14px;color:#fff;font-size:11px;min-width:170px}
 #appr .at{font-size:9px;text-transform:uppercase;letter-spacing:.08em;opacity:.55;margin-bottom:3px}
@@ -47,6 +49,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <canvas id="c"></canvas>
+<canvas id="hudCanvas"></canvas>
 <div id="ui">
   <div id="hud">
     <div class="hp"><div class="hl">Altitude</div><div class="hv" id="hAlt">0 m</div></div>
@@ -920,114 +923,183 @@ function drawScene(){
 
   // Avion
   drawPlane();
-
-  // ── Horizon artificiel (HUD) ─────────────────────────
-  drawAH();
-
-  // ── Boussole rose ────────────────────────────────────
-  drawCompass();
 }
 
 // ════════════════════════════════════════════════════════
-//  HUD INSTRUMENTAUX
+//  HUD — canvas superposé, dessiné après la scène 3D
 // ════════════════════════════════════════════════════════
+const hudCv=document.getElementById('hudCanvas');
+const hc=hudCv.getContext('2d');
 
-// Boussole rose des vents
-const compassCv=document.getElementById('compassCv');
-const compassCtx=compassCv.getContext('2d');
-function drawCompass(){
-  const cc=compassCtx,r=36,cx2=36,cy2=36;
-  cc.clearRect(0,0,72,72);
-  // Fond
-  cc.beginPath();cc.arc(cx2,cy2,r,0,Math.PI*2);
-  cc.fillStyle='rgba(0,0,0,0.6)';cc.fill();
-  cc.strokeStyle='rgba(255,255,255,0.15)';cc.lineWidth=1;cc.stroke();
-  // Degrés (graduation légère)
-  const headingDeg=(yaw*180/Math.PI+360)%360;
-  cc.save();cc.translate(cx2,cy2);cc.rotate(-headingDeg*Math.PI/180);
-  // Graduations tous les 30°
-  for(let d=0;d<360;d+=30){
-    const a=d*Math.PI/180;
-    const inner=d%90===0?26:28,outer=33;
-    cc.beginPath();cc.moveTo(Math.sin(a)*inner,Math.cos(a)*inner);cc.lineTo(Math.sin(a)*outer,Math.cos(a)*outer);
-    cc.strokeStyle=d%90===0?'rgba(255,200,80,0.8)':'rgba(255,255,255,0.3)';cc.lineWidth=d%90===0?1.5:0.7;cc.stroke();
-  }
-  // Lettres cardinales
-  cc.font='bold 10px system-ui';cc.textAlign='center';cc.textBaseline='middle';
-  [['N',0,'#ff5050'],['E',90,'#fff'],['S',180,'#fff'],['O',270,'#fff']].forEach(([l,d,col])=>{
-    const a=d*Math.PI/180,dist=19;
-    cc.fillStyle=col;cc.fillText(l,Math.sin(a)*dist,-Math.cos(a)*dist);
-  });
-  cc.restore();
-  // Flèche de cap courante (fixe, pointe vers le haut)
-  cc.beginPath();cc.moveTo(cx2,cy2-32);cc.lineTo(cx2-4,cy2-24);cc.lineTo(cx2+4,cy2-24);cc.closePath();
-  cc.fillStyle='#ff5050';cc.fill();
-  // Flèche vers aéroport cible
+function resizeHud(){hudCv.width=window.innerWidth;hudCv.height=window.innerHeight;}
+resizeHud();addEventListener('resize',resizeHud);
+
+// Utilitaires HUD
+function hRoundRect(c2,x,y,w,h,r,fill,stroke){
+  c2.beginPath();c2.roundRect(x,y,w,h,r);
+  if(fill){c2.fillStyle=fill;c2.fill();}
+  if(stroke){c2.strokeStyle=stroke;c2.lineWidth=1;c2.stroke();}
+}
+
+function drawHUD(){
+  const HW=hudCv.width,HH=hudCv.height;
+  hc.clearRect(0,0,HW,HH);
+
   const {c:nc,d:nd}=nearestCity();
-  const dx2=nc.rwX-px,dz2=nc.rwZ-pz;
-  const angToAirport=Math.atan2(dx2,dz2)-yaw;
-  cc.save();cc.translate(cx2,cy2);cc.rotate(angToAirport);
-  cc.beginPath();cc.moveTo(0,-27);cc.lineTo(-3,-20);cc.lineTo(3,-20);cc.closePath();
-  cc.fillStyle='rgba(255,220,80,0.9)';cc.fill();
-  cc.restore();
-  // Distance au centre
-  cc.font='bold 7px system-ui';cc.textAlign='center';cc.textBaseline='middle';
-  cc.fillStyle='rgba(255,220,80,0.8)';
-  cc.fillText(Math.round(nd*3)+'m',cx2,cy2);
-}
+  const headingDeg=((yaw*180/Math.PI)%360+360)%360;
+  const altM=Math.round(py*3);
+  const spdKmh=Math.round(speed*6);
 
-// Horizon artificiel
-const ahCv=document.getElementById('ahCanvas');
-const ahCtx=ahCv.getContext('2d');
-function drawAH(){
-  const c2=ahCtx,r=38,cx2=40,cy2=40;
-  c2.clearRect(0,0,80,80);
-  c2.save();
-  // Clip circulaire
-  c2.beginPath();c2.arc(cx2,cy2,r,0,Math.PI*2);c2.clip();
-  // Fond (horizon artificiel)
-  c2.save();c2.translate(cx2,cy2);c2.rotate(-roll);
-  // Sol brun / ciel bleu
-  const pitchPx=pitch*180*r/60; // pixels par radian
-  c2.fillStyle='#1a4d8f';c2.fillRect(-r,-r-pitchPx,r*2,r*2);
-  c2.fillStyle='#5a3a10';c2.fillRect(-r,-pitchPx,r*2,r*2);
-  // Ligne horizon
-  c2.strokeStyle='#fff';c2.lineWidth=1.5;
-  c2.beginPath();c2.moveTo(-r,-pitchPx);c2.lineTo(r,-pitchPx);c2.stroke();
-  c2.restore();
-  // Avion au centre (repère fixe)
-  c2.strokeStyle='#fff';c2.lineWidth=2;
-  c2.beginPath();c2.moveTo(cx2-14,cy2);c2.lineTo(cx2-6,cy2);c2.lineTo(cx2-6,cy2-4);c2.stroke();
-  c2.beginPath();c2.moveTo(cx2+14,cy2);c2.lineTo(cx2+6,cy2);c2.lineTo(cx2+6,cy2-4);c2.stroke();
-  c2.beginPath();c2.moveTo(cx2,cy2-3);c2.lineTo(cx2,cy2+3);c2.stroke();
-  c2.restore();
-  // Bordure
-  c2.beginPath();c2.arc(cx2,cy2,r,0,Math.PI*2);
-  c2.strokeStyle='rgba(255,255,255,0.3)';c2.lineWidth=1.5;c2.stroke();
-  // Indicateur ILS (si en approche) : barres verticale (axe) et horizontale (pente)
+  // ════ 1. BANDE DE CAP (en haut au centre) ════════════
+  const capW=Math.min(HW*.7,320),capH=38,capX=(HW-capW)/2,capY=10;
+  hRoundRect(hc,capX,capY,capW,capH,8,'rgba(0,8,20,0.78)','rgba(100,180,255,0.18)');
+  hc.save();hc.beginPath();hc.roundRect(capX+2,capY+2,capW-4,capH-4,6);hc.clip();
+
+  // Graduation défilante : 1 tick tous les 5°, 10px/degré
+  const pxPerDeg=capW/60; // 60° visibles
+  hc.font='bold 9px system-ui';hc.textAlign='center';hc.textBaseline='top';
+  for(let d=-35;d<=35;d++){
+    const deg=(headingDeg+d+360)%360;
+    const xd=capX+capW/2+d*pxPerDeg;
+    if(xd<capX||xd>capX+capW)continue;
+    const major=deg%10===0,cardinal=deg%90===0;
+    const tickH=cardinal?18:major?12:6;
+    hc.strokeStyle=cardinal?'#ffd24f':major?'rgba(255,255,255,0.7)':'rgba(255,255,255,0.3)';
+    hc.lineWidth=cardinal?1.5:0.8;
+    hc.beginPath();hc.moveTo(xd,capY+2);hc.lineTo(xd,capY+2+tickH);hc.stroke();
+    if(major){
+      const lbl=cardinal?['N','E','S','O'][deg/90]:(deg+'');
+      hc.fillStyle=cardinal?'#ffd24f':'rgba(255,255,255,0.6)';
+      hc.fillText(lbl,xd,capY+20);
+    }
+  }
+  hc.restore();
+  // Triangle repère cap
+  hc.fillStyle='#fff';
+  hc.beginPath();hc.moveTo(HW/2,capY+capH-2);hc.lineTo(HW/2-5,capY+capH+6);hc.lineTo(HW/2+5,capY+capH+6);hc.closePath();hc.fill();
+  // Cap numérique sous la bande
+  hRoundRect(hc,HW/2-22,capY+capH+8,44,18,4,'rgba(0,8,20,0.85)',null);
+  hc.font='bold 11px system-ui';hc.fillStyle='#fff';hc.textAlign='center';hc.textBaseline='middle';
+  hc.fillText(Math.round(headingDeg)+'°',HW/2,capY+capH+17);
+
+  // ════ 2. HORIZON ARTIFICIEL (bas gauche, grand) ══════
+  const ahR=52,ahX=14+ahR,ahY=HH-14-ahR;
+  hc.save();hc.beginPath();hc.arc(ahX,ahY,ahR,0,Math.PI*2);hc.clip();
+  hc.save();hc.translate(ahX,ahY);hc.rotate(-roll);
+  const pitchPx=pitch*ahR*2.2;
+  hc.fillStyle='#1a5090';hc.fillRect(-ahR,-ahR*2-pitchPx,ahR*2,ahR*2);
+  hc.fillStyle='#4a3010';hc.fillRect(-ahR,-pitchPx,ahR*2,ahR*2);
+  // Lignes de tangage (toutes les 10°)
+  hc.strokeStyle='rgba(255,255,255,0.5)';hc.lineWidth=1;
+  for(let p=-20;p<=20;p+=10){
+    if(p===0)continue;
+    const py2=-pitchPx-(p*ahR*2.2/57.3);
+    const lw=p%20===0?20:12;
+    hc.beginPath();hc.moveTo(-lw,py2);hc.lineTo(lw,py2);hc.stroke();
+  }
+  // Horizon blanc
+  hc.strokeStyle='#fff';hc.lineWidth=1.5;
+  hc.beginPath();hc.moveTo(-ahR,-pitchPx);hc.lineTo(ahR,-pitchPx);hc.stroke();
+  hc.restore();
+  // Repère avion central
+  hc.strokeStyle='#ffd24f';hc.lineWidth=2;
+  hc.beginPath();hc.moveTo(ahX-24,ahY);hc.lineTo(ahX-10,ahY);hc.lineTo(ahX-10,ahY-5);hc.stroke();
+  hc.beginPath();hc.moveTo(ahX+24,ahY);hc.lineTo(ahX+10,ahY);hc.lineTo(ahX+10,ahY-5);hc.stroke();
+  hc.beginPath();hc.moveTo(ahX,ahY-4);hc.lineTo(ahX,ahY+4);hc.stroke();
+  hc.restore();
+  // Bordure + indicateur de roulis
+  hc.strokeStyle='rgba(255,255,255,0.4)';hc.lineWidth=1.5;
+  hc.beginPath();hc.arc(ahX,ahY,ahR,0,Math.PI*2);hc.stroke();
+  // Triangle de roulis sur bordure
+  hc.save();hc.translate(ahX,ahY);hc.rotate(-roll);
+  hc.fillStyle='#ffd24f';
+  hc.beginPath();hc.moveTo(0,-ahR+2);hc.lineTo(-4,-ahR+10);hc.lineTo(4,-ahR+10);hc.closePath();hc.fill();
+  hc.restore();
+
+  // ════ 3. MINI-CARTE (bas droite) ═════════════════════
+  const mapS=90,mapX=HW-mapS-10,mapY=HH-mapS-10,mapScale=mapS/900;
+  hRoundRect(hc,mapX,mapY,mapS,mapS,10,'rgba(0,10,25,0.80)','rgba(80,160,255,0.2)');
+  hc.save();hc.beginPath();hc.roundRect(mapX,mapY,mapS,mapS,10);hc.clip();
+  // Fond carte
+  const mapCX=mapX+mapS/2,mapCY=mapY+mapS/2;
+  // Villes
+  CITIES.forEach((c,ci)=>{
+    const mx=mapCX+(c.x-px)*mapScale,my=mapCY+(c.z-pz)*mapScale;
+    if(mx<mapX||mx>mapX+mapS||my<mapY||my>mapY+mapS)return;
+    hc.beginPath();hc.arc(mx,my,3.5,0,Math.PI*2);
+    hc.fillStyle=c===nc?'#ffd24f':'#4a9edf';hc.fill();
+    hc.font='bold 7px system-ui';hc.fillStyle=c===nc?'#ffd24f':'rgba(200,230,255,0.8)';
+    hc.textAlign='center';hc.textBaseline='bottom';
+    hc.fillText(c.name,mx,my-3);
+  });
+  // Avion au centre
+  hc.save();hc.translate(mapCX,mapCY);hc.rotate(yaw);
+  hc.fillStyle='#fff';
+  hc.beginPath();hc.moveTo(0,-7);hc.lineTo(-4,4);hc.lineTo(0,2);hc.lineTo(4,4);hc.closePath();hc.fill();
+  hc.restore();
+  hc.restore();
+  // Distance à la cible
+  hc.font='bold 8px system-ui';hc.fillStyle='rgba(255,220,80,0.9)';hc.textAlign='center';hc.textBaseline='top';
+  hc.fillText('→ '+nc.name+' '+Math.round(nd*3)+'m',mapX+mapS/2,mapY+mapS+2);
+
+  // ════ 4. ILS (si en approche, bas au centre) ═════════
   if(apprOpen){
-    const {c:nc}=nearestCity();
-    // Déviation latérale (axe piste)
+    const ilsW=140,ilsH=140,ilsX=(HW-ilsW)/2,ilsY=HH-ilsH-100;
+    hRoundRect(hc,ilsX,ilsY,ilsW,ilsH,10,'rgba(0,8,20,0.75)','rgba(80,220,80,0.3)');
+    const icx=ilsX+ilsW/2,icy=ilsY+ilsH/2;
+    // Titre
+    hc.font='bold 8px system-ui';hc.fillStyle='rgba(80,255,80,0.7)';hc.textAlign='center';hc.textBaseline='top';
+    hc.fillText('ILS · '+nc.name,icx,ilsY+6);
+    // Calculer déviations
     const dx3=nc.rwX-px,dz3=nc.rwZ-pz;
-    const along=dx3*nc.sin+dz3*nc.cos;
     const lat=(-dx3*nc.cos+dz3*nc.sin);
-    const latDev=Math.max(-1,Math.min(1,lat/40));
-    // Déviation verticale (glidepath 3°)
+    const latDev=Math.max(-1,Math.min(1,lat/50));
     const dist4=Math.hypot(dx3,dz3);
     const idealY=dist4*0.052;
-    const vertDev=Math.max(-1,Math.min(1,(py-idealY)/20));
+    const vertDev=Math.max(-1,Math.min(1,(py-idealY)/25));
+    // Grille de référence
+    hc.strokeStyle='rgba(255,255,255,0.12)';hc.lineWidth=1;
+    [-40,0,40].forEach(o=>{
+      hc.beginPath();hc.moveTo(icx+o,ilsY+20);hc.lineTo(icx+o,ilsY+ilsH-10);hc.stroke();
+      hc.beginPath();hc.moveTo(ilsX+10,icy+o);hc.lineTo(ilsX+ilsW-10,icy+o);hc.stroke();
+    });
     // Cercles de référence
-    c2.strokeStyle='rgba(255,255,255,0.4)';c2.lineWidth=1;
-    c2.beginPath();c2.arc(cx2,cy2,8,0,Math.PI*2);c2.stroke();
-    // Barre verticale (déviation axe piste) — se déplace horizontalement
-    const barX=cx2+latDev*24;
-    c2.strokeStyle='#4eff4e';c2.lineWidth=2;
-    c2.beginPath();c2.moveTo(barX,cy2-14);c2.lineTo(barX,cy2+14);c2.stroke();
-    // Barre horizontale (glidepath) — se déplace verticalement
-    const barY=cy2-vertDev*20;
-    c2.beginPath();c2.moveTo(cx2-14,barY);c2.lineTo(cx2+14,barY);c2.stroke();
-    // Repère avion (fixe)
-    c2.fillStyle='#4eff4e';c2.beginPath();c2.arc(cx2,cy2,3,0,Math.PI*2);c2.fill();
+    [14,32].forEach(r=>{
+      hc.strokeStyle='rgba(255,255,255,0.2)';hc.lineWidth=1;
+      hc.beginPath();hc.arc(icx,icy,r,0,Math.PI*2);hc.stroke();
+    });
+    // Barres ILS
+    const barX=icx+latDev*42;
+    const barY=icy-vertDev*42;
+    hc.strokeStyle='#4eff88';hc.lineWidth=2.5;
+    hc.beginPath();hc.moveTo(barX,ilsY+22);hc.lineTo(barX,ilsY+ilsH-12);hc.stroke();
+    hc.beginPath();hc.moveTo(ilsX+12,barY);hc.lineTo(ilsX+ilsW-12,barY);hc.stroke();
+    // Avion (repère fixe)
+    hc.strokeStyle='#fff';hc.lineWidth=2;
+    hc.beginPath();hc.moveTo(icx-12,icy);hc.lineTo(icx-5,icy);hc.lineTo(icx-5,icy-4);hc.stroke();
+    hc.beginPath();hc.moveTo(icx+12,icy);hc.lineTo(icx+5,icy);hc.lineTo(icx+5,icy-4);hc.stroke();
+    hc.beginPath();hc.moveTo(icx,icy-3);hc.lineTo(icx,icy+3);hc.stroke();
+    // État en texte
+    const latOk=Math.abs(latDev)<0.3,vertOk=Math.abs(vertDev)<0.3;
+    hc.font='bold 9px system-ui';hc.textAlign='center';hc.textBaseline='bottom';
+    hc.fillStyle=latOk&&vertOk?'#4eff88':'#ffb84f';
+    hc.fillText(latOk&&vertOk?'✓ AXE OK':(Math.abs(latDev)>0.3?'← AXE →':'')+(Math.abs(vertDev)>0.3?(py>idealY?' ↓ DESCENDS':' ↑ MONTE'):''),icx,ilsY+ilsH-2);
+  }
+
+  // ════ 5. FLÈCHE DE DIRECTION vers cible (en vol) ═════
+  if(!apprOpen && nd>80){
+    // Flèche en haut à droite avec cap relatif
+    const dx2=nc.rwX-px,dz2=nc.rwZ-pz;
+    const relAng=Math.atan2(dx2,dz2)-yaw;
+    const arX=HW-70,arY=capY+capH+40;
+    hRoundRect(hc,arX-32,arY-32,64,64,32,'rgba(0,8,20,0.70)','rgba(255,200,60,0.25)');
+    hc.save();hc.translate(arX,arY);hc.rotate(relAng);
+    hc.fillStyle='#ffd24f';
+    hc.beginPath();hc.moveTo(0,-22);hc.lineTo(-8,-8);hc.lineTo(0,-14);hc.lineTo(8,-8);hc.closePath();hc.fill();
+    hc.restore();
+    hc.font='bold 8px system-ui';hc.fillStyle='rgba(255,210,80,0.9)';hc.textAlign='center';hc.textBaseline='top';
+    hc.fillText(nc.name,arX,arY+24);
+    hc.fillText(Math.round(nd*3)+'m',arX,arY+34);
   }
 }
 
@@ -1039,6 +1111,7 @@ function loop(){
   const now=performance.now(),dt=Math.min((now-lastT)/1000,.05);lastT=now;
   update(dt);
   drawScene();
+  drawHUD();
 }
 loop();
 </script>
