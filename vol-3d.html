@@ -361,8 +361,8 @@ function reset(){
   speed=28;vspd=0;prevY=py;dist=0;alive=true;propA=0;
   // Caméra directement derrière l'avion dès le départ (pas de lerp initial)
   const bx=Math.sin(yaw),bz=Math.cos(yaw);
-  CAM=v3(px-bx*28,py+7,pz-bz*28);
-  TAR=v3(px+bx*8,py-1,pz+bz*8);
+  CAM=v3(px-bx*42,py+12,pz-bz*42);
+  TAR=v3(px+bx*6,py-2,pz+bz*6);
   camTX=CAM.x;camTY=CAM.y;camTZ=CAM.z;
   lkTX=TAR.x;lkTY=TAR.y;lkTZ=TAR.z;
   document.getElementById('res').style.display='none';
@@ -575,8 +575,8 @@ function update(dt){
 
   // Caméra souple — 38u derrière, 10u devant
   const bx=Math.sin(yaw),bz=Math.cos(yaw);
-  camTX=px-bx*28; camTY=py+7; camTZ=pz-bz*28;
-  lkTX=px+bx*8;   lkTY=py-1; lkTZ=pz+bz*8;
+  camTX=px-bx*42; camTY=py+12; camTZ=pz-bz*42;
+  lkTX=px+bx*6;   lkTY=py-2; lkTZ=pz+bz*6;
   const L=Math.min(1,dt*5);
   CAM.x+=(camTX-CAM.x)*L; CAM.y+=(camTY-CAM.y)*L; CAM.z+=(camTZ-CAM.z)*L;
   TAR.x+=(lkTX-TAR.x)*L;  TAR.y+=(lkTY-TAR.y)*L;  TAR.z+=(lkTZ-TAR.z)*L;
