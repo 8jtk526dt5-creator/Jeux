@@ -1205,157 +1205,194 @@ function drawHUD(){
   const headingDeg=((yaw*180/Math.PI)%360+360)%360;
   const altM=Math.round(py*3);
   const spdKmh=Math.round(speed*6);
+  const vspdMs=(vspd*3).toFixed(0); // vario en m/s approx
 
-  // ════ 1. BANDE DE CAP (en haut au centre) ════════════
-  const capW=Math.min(HW*.7,320),capH=38,capX=(HW-capW)/2,capY=10;
-  hRoundRect(hc,capX,capY,capW,capH,8,'rgba(0,8,20,0.78)','rgba(100,180,255,0.18)');
-  hc.save();hc.beginPath();hc.roundRect(capX+2,capY+2,capW-4,capH-4,6);hc.clip();
-
-  // Graduation défilante : 1 tick tous les 5°, 10px/degré
-  const pxPerDeg=capW/60; // 60° visibles
-  hc.font='bold 9px system-ui';hc.textAlign='center';hc.textBaseline='top';
-  for(let d=-35;d<=35;d++){
-    const deg=(headingDeg+d+360)%360;
-    const xd=capX+capW/2+d*pxPerDeg;
-    if(xd<capX||xd>capX+capW)continue;
-    const major=deg%10===0,cardinal=deg%90===0;
-    const tickH=cardinal?18:major?12:6;
-    hc.strokeStyle=cardinal?'#ffd24f':major?'rgba(255,255,255,0.7)':'rgba(255,255,255,0.3)';
-    hc.lineWidth=cardinal?1.5:0.8;
-    hc.beginPath();hc.moveTo(xd,capY+2);hc.lineTo(xd,capY+2+tickH);hc.stroke();
-    if(major){
-      const lbl=cardinal?['N','E','S','O'][deg/90]:(deg+'');
-      hc.fillStyle=cardinal?'#ffd24f':'rgba(255,255,255,0.6)';
-      hc.fillText(lbl,xd,capY+20);
-    }
+  // ══════════════════════════════════════════════════════
+  // 1. BOUSSOLE COMPACTE — centre haut (sous les boutons)
+  // ══════════════════════════════════════════════════════
+  const cmpR=38, cmpX=HW/2, cmpY=108;
+  // Fond
+  hc.save();
+  hc.beginPath();hc.arc(cmpX,cmpY,cmpR,0,Math.PI*2);
+  hc.fillStyle='rgba(0,8,20,0.82)';hc.fill();
+  hc.strokeStyle='rgba(100,180,255,0.3)';hc.lineWidth=1.5;hc.stroke();
+  hc.clip();
+  // Rose des vents tournante
+  hc.translate(cmpX,cmpY);hc.rotate(-yaw);
+  ['N','E','S','O'].forEach((lbl,i)=>{
+    const a=i*Math.PI/2;
+    const tx=Math.sin(a)*(cmpR-9),ty=-Math.cos(a)*(cmpR-9);
+    hc.font=`bold ${lbl==='N'?12:9}px system-ui`;
+    hc.fillStyle=lbl==='N'?'#ff5555':'rgba(200,230,255,0.9)';
+    hc.textAlign='center';hc.textBaseline='middle';
+    hc.fillText(lbl,tx,ty);
+  });
+  // Graduation (tous les 30°)
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    const r0=cmpR-5, r1=i%3===0?cmpR-14:cmpR-10;
+    hc.strokeStyle=i%3===0?'rgba(255,255,255,0.6)':'rgba(255,255,255,0.25)';
+    hc.lineWidth=i%3===0?1.5:1;
+    hc.beginPath();hc.moveTo(Math.sin(a)*r0,-Math.cos(a)*r0);hc.lineTo(Math.sin(a)*r1,-Math.cos(a)*r1);hc.stroke();
   }
   hc.restore();
-  // Triangle repère cap
-  hc.fillStyle='#fff';
-  hc.beginPath();hc.moveTo(HW/2,capY+capH-2);hc.lineTo(HW/2-5,capY+capH+6);hc.lineTo(HW/2+5,capY+capH+6);hc.closePath();hc.fill();
-  // Cap numérique sous la bande
-  hRoundRect(hc,HW/2-22,capY+capH+8,44,18,4,'rgba(0,8,20,0.85)',null);
-  hc.font='bold 11px system-ui';hc.fillStyle='#fff';hc.textAlign='center';hc.textBaseline='middle';
-  hc.fillText(Math.round(headingDeg)+'°',HW/2,capY+capH+17);
+  // Repère fixe (triangle pointant vers le haut = cap courant)
+  hc.fillStyle='#ffd24f';
+  hc.beginPath();hc.moveTo(cmpX,cmpY-cmpR+1);hc.lineTo(cmpX-5,cmpY-cmpR+10);hc.lineTo(cmpX+5,cmpY-cmpR+10);hc.closePath();hc.fill();
+  // Cap numérique au centre
+  hc.font='bold 13px system-ui';hc.fillStyle='#fff';hc.textAlign='center';hc.textBaseline='middle';
+  hc.fillText(Math.round(headingDeg)+'°',cmpX,cmpY+2);
 
-  // ════ 2. HORIZON ARTIFICIEL (bas gauche, grand) ══════
-  const ahR=52,ahX=14+ahR,ahY=HH-14-ahR;
-  hc.save();hc.beginPath();hc.arc(ahX,ahY,ahR,0,Math.PI*2);hc.clip();
+  // ══════════════════════════════════════════════════════
+  // 2. HORIZON ARTIFICIEL — bas gauche, grand et lisible
+  // ══════════════════════════════════════════════════════
+  const ahR=68, ahX=16+ahR, ahY=HH-16-ahR;
+  hc.save();
+  hc.beginPath();hc.arc(ahX,ahY,ahR,0,Math.PI*2);
+  hc.fillStyle='rgba(0,8,20,0.5)';hc.fill();hc.clip();
   hc.save();hc.translate(ahX,ahY);hc.rotate(-roll);
-  const pitchPx=pitch*ahR*2.2;
-  hc.fillStyle='#1a5090';hc.fillRect(-ahR,-ahR*2-pitchPx,ahR*2,ahR*2);
-  hc.fillStyle='#4a3010';hc.fillRect(-ahR,-pitchPx,ahR*2,ahR*2);
-  // Lignes de tangage (toutes les 10°)
-  hc.strokeStyle='rgba(255,255,255,0.5)';hc.lineWidth=1;
-  for(let p=-20;p<=20;p+=10){
+  const pitchPx=pitch*ahR*2.5;
+  // Ciel
+  hc.fillStyle='#1a5faa';hc.fillRect(-ahR,-ahR*3-pitchPx,ahR*2,ahR*3);
+  // Sol
+  hc.fillStyle='#5a3a10';hc.fillRect(-ahR,-pitchPx,ahR*2,ahR*3);
+  // Lignes de tangage
+  for(let p=-30;p<=30;p+=10){
     if(p===0)continue;
-    const py2=-pitchPx-(p*ahR*2.2/57.3);
-    const lw=p%20===0?20:12;
-    hc.beginPath();hc.moveTo(-lw,py2);hc.lineTo(lw,py2);hc.stroke();
+    const yp=-pitchPx-(p*ahR*2.5/57.3);
+    const lw=Math.abs(p)>=20?26:16;
+    hc.strokeStyle='rgba(255,255,255,0.55)';hc.lineWidth=1;
+    hc.beginPath();hc.moveTo(-lw,yp);hc.lineTo(lw,yp);hc.stroke();
+    hc.font='9px system-ui';hc.fillStyle='rgba(255,255,255,0.5)';hc.textAlign='left';hc.textBaseline='middle';
+    hc.fillText((p>0?'+':'')+p,lw+3,yp);
   }
-  // Horizon blanc
-  hc.strokeStyle='#fff';hc.lineWidth=1.5;
+  // Ligne horizon
+  hc.strokeStyle='#fff';hc.lineWidth=2;
   hc.beginPath();hc.moveTo(-ahR,-pitchPx);hc.lineTo(ahR,-pitchPx);hc.stroke();
   hc.restore();
-  // Repère avion central
-  hc.strokeStyle='#ffd24f';hc.lineWidth=2;
-  hc.beginPath();hc.moveTo(ahX-24,ahY);hc.lineTo(ahX-10,ahY);hc.lineTo(ahX-10,ahY-5);hc.stroke();
-  hc.beginPath();hc.moveTo(ahX+24,ahY);hc.lineTo(ahX+10,ahY);hc.lineTo(ahX+10,ahY-5);hc.stroke();
-  hc.beginPath();hc.moveTo(ahX,ahY-4);hc.lineTo(ahX,ahY+4);hc.stroke();
+  // Repère avion
+  hc.strokeStyle='#ffd24f';hc.lineWidth=2.5;
+  hc.beginPath();hc.moveTo(ahX-30,ahY);hc.lineTo(ahX-12,ahY);hc.lineTo(ahX-12,ahY-6);hc.stroke();
+  hc.beginPath();hc.moveTo(ahX+30,ahY);hc.lineTo(ahX+12,ahY);hc.lineTo(ahX+12,ahY-6);hc.stroke();
+  hc.beginPath();hc.arc(ahX,ahY,3,0,Math.PI*2);hc.fillStyle='#ffd24f';hc.fill();
   hc.restore();
-  // Bordure + indicateur de roulis
-  hc.strokeStyle='rgba(255,255,255,0.4)';hc.lineWidth=1.5;
+  // Bordure
+  hc.strokeStyle='rgba(255,255,255,0.5)';hc.lineWidth=2;
   hc.beginPath();hc.arc(ahX,ahY,ahR,0,Math.PI*2);hc.stroke();
-  // Triangle de roulis sur bordure
+  // Triangle roulis sur bordure
   hc.save();hc.translate(ahX,ahY);hc.rotate(-roll);
   hc.fillStyle='#ffd24f';
-  hc.beginPath();hc.moveTo(0,-ahR+2);hc.lineTo(-4,-ahR+10);hc.lineTo(4,-ahR+10);hc.closePath();hc.fill();
+  hc.beginPath();hc.moveTo(0,-ahR+2);hc.lineTo(-5,-ahR+13);hc.lineTo(5,-ahR+13);hc.closePath();hc.fill();
   hc.restore();
+  // Vario (vitesse verticale) à droite de l'AH
+  const varioX=ahX+ahR+10, varioY=ahY, varioH=ahR*1.4, varioW=20;
+  hRoundRect(hc,varioX,varioY-varioH/2,varioW,varioH,4,'rgba(0,8,20,0.75)','rgba(100,180,255,0.2)');
+  const vsClamp=Math.max(-1,Math.min(1,vspd/15));
+  const barH=Math.abs(vsClamp)*varioH/2;
+  hc.fillStyle=vsClamp>0?'#4eff88':'#ff6655';
+  hc.fillRect(varioX+3,vsClamp>0?varioY-barH:varioY,varioW-6,barH);
+  hc.font='bold 8px system-ui';hc.fillStyle='rgba(200,230,255,0.8)';hc.textAlign='center';hc.textBaseline='middle';
+  hc.fillText('VS',varioX+varioW/2,varioY-varioH/2-8);
+  hc.fillText((vspd>0?'+':'')+vspdMs,varioX+varioW/2,varioY+varioH/2+8);
 
-  // ════ 3. MINI-CARTE (bas droite) ═════════════════════
-  const mapS=90,mapX=HW-mapS-10,mapY=HH-mapS-10,mapScale=mapS/900;
-  hRoundRect(hc,mapX,mapY,mapS,mapS,10,'rgba(0,10,25,0.80)','rgba(80,160,255,0.2)');
+  // ══════════════════════════════════════════════════════
+  // 3. MINI-CARTE — bas droite, plus grande et lisible
+  // ══════════════════════════════════════════════════════
+  const mapS=110, mapX=HW-mapS-10, mapY=HH-mapS-10, mapScale=mapS/1100;
+  hRoundRect(hc,mapX,mapY,mapS,mapS,10,'rgba(0,15,35,0.88)','rgba(80,160,255,0.3)');
   hc.save();hc.beginPath();hc.roundRect(mapX,mapY,mapS,mapS,10);hc.clip();
-  // Fond carte
-  const mapCX=mapX+mapS/2,mapCY=mapY+mapS/2;
+  const mapCX=mapX+mapS/2, mapCY=mapY+mapS/2;
   // Villes
-  CITIES.forEach((c,ci)=>{
-    const mx=mapCX+(c.x-px)*mapScale,my=mapCY+(c.z-pz)*mapScale;
-    if(mx<mapX||mx>mapX+mapS||my<mapY||my>mapY+mapS)return;
-    hc.beginPath();hc.arc(mx,my,3.5,0,Math.PI*2);
-    hc.fillStyle=c===nc?'#ffd24f':'#4a9edf';hc.fill();
-    hc.font='bold 7px system-ui';hc.fillStyle=c===nc?'#ffd24f':'rgba(200,230,255,0.8)';
+  CITIES.forEach(c=>{
+    const mx=mapCX+(c.x-px)*mapScale, my=mapCY+(c.z-pz)*mapScale;
+    const inMap=mx>mapX+4&&mx<mapX+mapS-4&&my>mapY+4&&my<mapY+mapS-4;
+    // Toujours afficher le nom même hors carte (au bord)
+    const cmx=Math.max(mapX+8,Math.min(mapX+mapS-8,mx));
+    const cmy=Math.max(mapY+8,Math.min(mapY+mapS-8,my));
+    if(inMap){
+      hc.beginPath();hc.arc(mx,my,c===nc?5:3.5,0,Math.PI*2);
+      hc.fillStyle=c===nc?'#ffd24f':'#5ab0ff';hc.fill();
+    } else {
+      // Hors carte → petite flèche au bord
+      const ang=Math.atan2(mx-mapCX,my-mapCY);
+      hc.save();hc.translate(cmx,cmy);hc.rotate(ang);
+      hc.fillStyle=c===nc?'#ffd24f':'rgba(90,176,255,0.7)';
+      hc.beginPath();hc.moveTo(0,-5);hc.lineTo(-3,2);hc.lineTo(3,2);hc.closePath();hc.fill();
+      hc.restore();
+    }
+    hc.font=`bold ${c===nc?8:7}px system-ui`;
+    hc.fillStyle=c===nc?'#ffd24f':'rgba(180,220,255,0.8)';
     hc.textAlign='center';hc.textBaseline='bottom';
-    hc.fillText(c.name,mx,my-3);
+    hc.fillText(c.name,cmx,cmy-5);
   });
-  // Avion au centre
+  // Avion centré (orienté selon le cap)
   hc.save();hc.translate(mapCX,mapCY);hc.rotate(yaw);
-  hc.fillStyle='#fff';
-  hc.beginPath();hc.moveTo(0,-7);hc.lineTo(-4,4);hc.lineTo(0,2);hc.lineTo(4,4);hc.closePath();hc.fill();
+  hc.fillStyle='#fff';hc.strokeStyle='rgba(0,0,0,0.5)';hc.lineWidth=1;
+  hc.beginPath();hc.moveTo(0,-9);hc.lineTo(-5,5);hc.lineTo(0,2);hc.lineTo(5,5);hc.closePath();
+  hc.fill();hc.stroke();
   hc.restore();
   hc.restore();
-  // Distance à la cible
-  hc.font='bold 8px system-ui';hc.fillStyle='rgba(255,220,80,0.9)';hc.textAlign='center';hc.textBaseline='top';
-  hc.fillText('→ '+nc.name+' '+Math.round(nd*3)+'m',mapX+mapS/2,mapY+mapS+2);
+  // Label destination sous la carte
+  hc.font='bold 9px system-ui';hc.fillStyle='#ffd24f';hc.textAlign='center';hc.textBaseline='top';
+  hc.fillText('→ '+nc.name+'  '+Math.round(nd*3)+'m',mapX+mapS/2,mapY+mapS+3);
 
-  // ════ 4. ILS (si en approche, bas au centre) ═════════
+  // ══════════════════════════════════════════════════════
+  // 4. ILS — bas centre (si en approche)
+  // ══════════════════════════════════════════════════════
   if(apprOpen){
-    const ilsW=140,ilsH=140,ilsX=(HW-ilsW)/2,ilsY=HH-ilsH-100;
-    hRoundRect(hc,ilsX,ilsY,ilsW,ilsH,10,'rgba(0,8,20,0.75)','rgba(80,220,80,0.3)');
-    const icx=ilsX+ilsW/2,icy=ilsY+ilsH/2;
-    // Titre
-    hc.font='bold 8px system-ui';hc.fillStyle='rgba(80,255,80,0.7)';hc.textAlign='center';hc.textBaseline='top';
-    hc.fillText('ILS · '+nc.name,icx,ilsY+6);
-    // Calculer déviations
+    const ilsS=130, ilsX=(HW-ilsS)/2, ilsY=HH-ilsS-16;
+    hRoundRect(hc,ilsX,ilsY,ilsS,ilsS,10,'rgba(0,8,20,0.82)','rgba(60,220,100,0.4)');
+    const icx=ilsX+ilsS/2, icy=ilsY+ilsS/2;
+    hc.font='bold 9px system-ui';hc.fillStyle='rgba(60,255,110,0.8)';hc.textAlign='center';hc.textBaseline='top';
+    hc.fillText('✈ ILS · '+nc.name,icx,ilsY+5);
     const dx3=nc.rwX-px,dz3=nc.rwZ-pz;
     const lat=(-dx3*nc.cos+dz3*nc.sin);
     const latDev=Math.max(-1,Math.min(1,lat/50));
     const dist4=Math.hypot(dx3,dz3);
     const idealY=dist4*0.052;
     const vertDev=Math.max(-1,Math.min(1,(py-idealY)/25));
-    // Grille de référence
-    hc.strokeStyle='rgba(255,255,255,0.12)';hc.lineWidth=1;
-    [-40,0,40].forEach(o=>{
-      hc.beginPath();hc.moveTo(icx+o,ilsY+20);hc.lineTo(icx+o,ilsY+ilsH-10);hc.stroke();
-      hc.beginPath();hc.moveTo(ilsX+10,icy+o);hc.lineTo(ilsX+ilsW-10,icy+o);hc.stroke();
+    // Grille
+    hc.strokeStyle='rgba(255,255,255,0.1)';hc.lineWidth=1;
+    [-38,0,38].forEach(o=>{
+      hc.beginPath();hc.moveTo(icx+o,ilsY+18);hc.lineTo(icx+o,ilsY+ilsS-8);hc.stroke();
+      hc.beginPath();hc.moveTo(ilsX+8,icy+o);hc.lineTo(ilsX+ilsS-8,icy+o);hc.stroke();
     });
-    // Cercles de référence
-    [14,32].forEach(r=>{
-      hc.strokeStyle='rgba(255,255,255,0.2)';hc.lineWidth=1;
-      hc.beginPath();hc.arc(icx,icy,r,0,Math.PI*2);hc.stroke();
-    });
+    [15,30].forEach(r=>{hc.strokeStyle='rgba(255,255,255,0.15)';hc.beginPath();hc.arc(icx,icy,r,0,Math.PI*2);hc.stroke();});
     // Barres ILS
-    const barX=icx+latDev*42;
-    const barY=icy-vertDev*42;
-    hc.strokeStyle='#4eff88';hc.lineWidth=2.5;
-    hc.beginPath();hc.moveTo(barX,ilsY+22);hc.lineTo(barX,ilsY+ilsH-12);hc.stroke();
-    hc.beginPath();hc.moveTo(ilsX+12,barY);hc.lineTo(ilsX+ilsW-12,barY);hc.stroke();
-    // Avion (repère fixe)
+    hc.strokeStyle='#4eff88';hc.lineWidth=3;
+    hc.beginPath();hc.moveTo(icx+latDev*40,ilsY+18);hc.lineTo(icx+latDev*40,ilsY+ilsS-8);hc.stroke();
+    hc.beginPath();hc.moveTo(ilsX+8,icy-vertDev*40);hc.lineTo(ilsX+ilsS-8,icy-vertDev*40);hc.stroke();
+    // Repère avion
     hc.strokeStyle='#fff';hc.lineWidth=2;
-    hc.beginPath();hc.moveTo(icx-12,icy);hc.lineTo(icx-5,icy);hc.lineTo(icx-5,icy-4);hc.stroke();
-    hc.beginPath();hc.moveTo(icx+12,icy);hc.lineTo(icx+5,icy);hc.lineTo(icx+5,icy-4);hc.stroke();
-    hc.beginPath();hc.moveTo(icx,icy-3);hc.lineTo(icx,icy+3);hc.stroke();
-    // État en texte
-    const latOk=Math.abs(latDev)<0.3,vertOk=Math.abs(vertDev)<0.3;
-    hc.font='bold 9px system-ui';hc.textAlign='center';hc.textBaseline='bottom';
-    hc.fillStyle=latOk&&vertOk?'#4eff88':'#ffb84f';
-    hc.fillText(latOk&&vertOk?'✓ AXE OK':(Math.abs(latDev)>0.3?'← AXE →':'')+(Math.abs(vertDev)>0.3?(py>idealY?' ↓ DESCENDS':' ↑ MONTE'):''),icx,ilsY+ilsH-2);
+    hc.beginPath();hc.moveTo(icx-14,icy);hc.lineTo(icx-6,icy);hc.lineTo(icx-6,icy-5);hc.stroke();
+    hc.beginPath();hc.moveTo(icx+14,icy);hc.lineTo(icx+6,icy);hc.lineTo(icx+6,icy-5);hc.stroke();
+    hc.beginPath();hc.arc(icx,icy,2.5,0,Math.PI*2);hc.fillStyle='#fff';hc.fill();
+    const ok=Math.abs(latDev)<0.3&&Math.abs(vertDev)<0.3;
+    hc.font='bold 10px system-ui';hc.fillStyle=ok?'#4eff88':'#ffb84f';hc.textAlign='center';hc.textBaseline='bottom';
+    let msg=ok?'✓ DANS L\'AXE':'';
+    if(!ok){if(Math.abs(latDev)>0.3)msg+=(latDev>0?'◀ VIRE G ':' VIRE D ▶');if(Math.abs(vertDev)>0.3)msg+=(vertDev>0?'↑MONTE':'↓DESC');}
+    hc.fillText(msg,icx,ilsY+ilsS-3);
   }
 
-  // ════ 5. FLÈCHE DE DIRECTION vers cible (en vol) ═════
-  if(!apprOpen && nd>80){
-    // Flèche en haut à droite avec cap relatif
+  // ══════════════════════════════════════════════════════
+  // 5. FLÈCHE DESTINATION — côté gauche au centre
+  // ══════════════════════════════════════════════════════
+  if(!apprOpen){
     const dx2=nc.rwX-px,dz2=nc.rwZ-pz;
     const relAng=Math.atan2(dx2,dz2)-yaw;
-    const arX=HW-70,arY=capY+capH+40;
-    hRoundRect(hc,arX-32,arY-32,64,64,32,'rgba(0,8,20,0.70)','rgba(255,200,60,0.25)');
-    hc.save();hc.translate(arX,arY);hc.rotate(relAng);
+    const arX=50, arY=HH/2;
+    hRoundRect(hc,arX-28,arY-55,56,110,12,'rgba(0,8,20,0.75)','rgba(255,200,60,0.3)');
+    hc.font='bold 8px system-ui';hc.fillStyle='rgba(255,200,60,0.7)';hc.textAlign='center';hc.textBaseline='top';
+    hc.fillText('DEST',arX,arY-50);
+    // Flèche rotative
+    hc.save();hc.translate(arX,arY-10);hc.rotate(relAng);
     hc.fillStyle='#ffd24f';
-    hc.beginPath();hc.moveTo(0,-22);hc.lineTo(-8,-8);hc.lineTo(0,-14);hc.lineTo(8,-8);hc.closePath();hc.fill();
+    hc.beginPath();hc.moveTo(0,-24);hc.lineTo(-9,-8);hc.lineTo(0,-15);hc.lineTo(9,-8);hc.closePath();hc.fill();
     hc.restore();
-    hc.font='bold 8px system-ui';hc.fillStyle='rgba(255,210,80,0.9)';hc.textAlign='center';hc.textBaseline='top';
-    hc.fillText(nc.name,arX,arY+24);
-    hc.fillText(Math.round(nd*3)+'m',arX,arY+34);
+    hc.font='bold 9px system-ui';hc.fillStyle='#fff';hc.textAlign='center';hc.textBaseline='top';
+    hc.fillText(nc.name,arX,arY+20);
+    hc.font='bold 8px system-ui';hc.fillStyle='rgba(200,220,255,0.8)';
+    hc.fillText(Math.round(nd*3)+'m',arX,arY+32);
   }
 }
 
