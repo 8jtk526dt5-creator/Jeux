@@ -1073,7 +1073,8 @@ function update(dt){
   // caméra
   const sp=P.car?Math.hypot(P.car.vx,P.car.vy):0;
   const ht=(P.car?P.car.a:P.a)+cam.off;
-  cam.head+=angDiff(cam.head,ht)*Math.min(1,dt*(camDrag?18:(P.car?3.2:5)));
+  {const pa=P.car?P.car.a:P.a;if(cam._pa!==undefined&&!camDrag&&!P.car)cam.head+=angDiff(cam._pa,pa);cam._pa=pa}
+  cam.head+=angDiff(cam.head,ht)*Math.min(1,dt*(camDrag?18:(P.car?3.2:9)));
   cam.idle=camDrag?0:cam.idle+dt;
   {const mv=P.car?Math.hypot(P.car.vx,P.car.vy):Math.hypot(P.vx,P.vy);if(!camDrag&&cam.idle>2.4&&mv>25){const d=Math.exp(-dt*1.5);cam.off*=d;cam.pit*=d}}
   const lx=P.car?P.car.vx*.12:0,ly=P.car?P.car.vy*.12:0;
@@ -1380,7 +1381,8 @@ function updateInterior(dt){
   }
   for(const t of toasts)t.life-=dt;toasts=toasts.filter(t=>t.life>0);
   if(P.y>OZ+RD-3&&Math.abs(P.x-(OX+150))<26){exitShop();return}
-  cam.head+=angDiff(cam.head,P.a+cam.off)*Math.min(1,dt*(camDrag?18:5));cam.idle=camDrag?0:cam.idle+dt;
+  {if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,P.a);cam._pa=P.a}
+  cam.head+=angDiff(cam.head,P.a+cam.off)*Math.min(1,dt*(camDrag?18:9));cam.idle=camDrag?0:cam.idle+dt;
   cam.x=lerp(cam.x,P.x,Math.min(1,dt*9));cam.y=lerp(cam.y,P.y,Math.min(1,dt*9));
   rot=-cam.head-Math.PI/2;
 }
