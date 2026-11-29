@@ -45,6 +45,10 @@ canvas{display:block;width:100%;height:100%}
 #tS.on{background:rgba(0,120,255,.4);border-color:#6af}
 #mute{position:absolute;top:10px;left:50%;margin-left:60px;width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid rgba(255,200,80,.2);cursor:pointer;pointer-events:all;font-size:14px;display:flex;align-items:center;justify-content:center;color:#ffd24f}
 #hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:9px;color:rgba(255,200,100,.5);white-space:nowrap}
+/* Sélecteur de modèle */
+#planeSelector{position:absolute;top:68px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:all}
+.psBtn{padding:5px 11px;font-size:11px;font-weight:600;background:rgba(0,8,20,.7);border:1px solid rgba(100,180,255,.2);border-radius:20px;color:rgba(200,220,255,.7);cursor:pointer;white-space:nowrap;backdrop-filter:blur(4px);transition:all .15s}
+.psBtn.active{background:rgba(0,80,200,.5);border-color:rgba(100,200,255,.6);color:#fff}
 </style>
 </head>
 <body>
@@ -58,6 +62,7 @@ canvas{display:block;width:100%;height:100%}
   <div id="comp"><div id="comprose"><canvas id="compassCv" width="72" height="72"></canvas></div><div id="cdist">—</div><div id="cname"></div></div>
   <canvas id="ahCanvas" width="80" height="80"></canvas>
   <div id="mute">🔊</div>
+  <div id="planeSelector"></div>
   <div id="appr"><div class="at">✈ ILS / Approche</div>
     <div class="ar"><span>Descente</span><span id="aVS">—</span></div>
     <div class="ar"><span>Assiette</span><span id="aPT">—</span></div>
@@ -354,6 +359,13 @@ let px,py,pz,pitch,roll,yaw,speed,vspd,prevY,dist,alive,propA;
 let camTX,camTY,camTZ,lkTX,lkTY,lkTZ; // positions cibles caméra
 // Déclarées ici pour être accessibles dans reset()
 let apprOpen=false,landDone=false,apprTimer=0;
+// Modèle d'avion sélectionné : 'shuttle' | 'airliner' | 'fighter'
+let planeModel='shuttle';
+const PLANE_MODELS=[
+  {id:'shuttle',  label:'🚀 Navette'},
+  {id:'airliner', label:'✈️ Airbus'},
+  {id:'fighter',  label:'🛩️ Rafale'},
+];
 function reset(){
   // Départ au-dessus du vide, loin des villes, en vol stabilisé
   px=-350;py=80;pz=-350;
@@ -370,6 +382,22 @@ function reset(){
   apprOpen=false; landDone=false;
 }
 reset();
+
+// ── Sélecteur de modèle d'avion ──────────────────────
+(function initPlaneSelector(){
+  const sel=document.getElementById('planeSelector');
+  PLANE_MODELS.forEach(m=>{
+    const btn=document.createElement('button');
+    btn.className='psBtn'+(m.id===planeModel?' active':'');
+    btn.textContent=m.label;
+    btn.addEventListener('click',()=>{
+      planeModel=m.id;
+      document.querySelectorAll('.psBtn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+    sel.appendChild(btn);
+  });
+})();
 
 // ════════════════════════════════════════════════════════
 //  CONTRÔLES
@@ -719,115 +747,293 @@ function drawTree(t){
 }
 
 function drawPlane(){
-  const S=2.8; // scale avion (taille réaliste)
+  if(planeModel==='airliner')return drawAirliner();
+  if(planeModel==='fighter')return drawFighter();
+  drawShuttle();
+}
+function drawShuttle(){
+  // ══ NAVETTE SPATIALE (style Space Shuttle) ══
+  const S=3.0;
   const M0=mMul(mT(px,py,pz),mRY(-yaw),mRX(-pitch*.95),mRZ(-roll));
   const P=(...args)=>mMul(M0,...args);
 
-  // ── Fuselage principal (cylindre blanc allongé) ──────
-  cyl(P(mRZ(Math.PI/2)),S*.38,S*10,14,210,8,94);
+  // ── Fuselage principal : cylindre épais blanc cassé ──
+  cyl(P(mRZ(Math.PI/2)),S*.42,S*8.5,16,210,6,92);
 
-  // ── Section nez effilé ───────────────────────────────
+  // ── Nez arrondi (cône aplati) ────────────────────────
   {
-    const segs=12,r=S*.38;
+    const segs=14,r=S*.42;
     const tip=mPt(P(mT(S*5.2,0,0)),[0,0,0]);
-    const base=mPt(P(mT(S*3.5,0,0)),[0,0,0]);
     const faces2=[];
     for(let i=0;i<segs;i++){
       const a0=i/segs*Math.PI*2,a1=(i+1)/segs*Math.PI*2;
-      const b0=mPt(P(mT(S*3.5,0,0),mRZ(Math.PI/2)),[Math.cos(a0)*r,0,Math.sin(a0)*r]);
-      const b1=mPt(P(mT(S*3.5,0,0),mRZ(Math.PI/2)),[Math.cos(a1)*r,0,Math.sin(a1)*r]);
+      const b0=mPt(P(mT(S*3.0,0,0),mRZ(Math.PI/2)),[Math.cos(a0)*r,0,Math.sin(a0)*r]);
+      const b1=mPt(P(mT(S*3.0,0,0),mRZ(Math.PI/2)),[Math.cos(a1)*r,0,Math.sin(a1)*r]);
       const pts=[proj(...tip),proj(...b0),proj(...b1)];
       if(pts.some(q=>!q))continue;
       faces2.push({pts,depth:(pts[0][2]+pts[1][2]+pts[2][2])/3});
     }
-    faces2.sort((a,b)=>b.depth-a.depth).forEach(f=>poly(f.pts,'#e8ecf0',null));
+    faces2.sort((a,b)=>b.depth-a.depth).forEach(f=>poly(f.pts,'#dde2e8',null));
   }
 
-  // ── Queue effilée ────────────────────────────────────
-  cyl(P(mRZ(Math.PI/2),mT(S*3.5,0,0),mS(1,.55,.55)),S*.38,S*3.5,12,210,8,88);
+  // ── Ventre noir (tuiles thermiques) ─────────────────
+  box(P(mT(S*0.5,-S*.32,0)),S*7.5,S*.12,S*.75,0,0,8);
 
-  // ── Bande de couleur sur fuselage (bleu compagnie) ───
-  box(P(mT(S*.3,S*.28,S*.4)),S*8,S*.16,S*.04,214,85,42);
-  box(P(mT(S*.3,S*.28,-S*.4)),S*8,S*.16,S*.04,214,85,42);
+  // ── Cockpit vitré (fenêtres inclinées) ───────────────
+  box(P(mT(S*3.0,S*.28,0)),S*1.4,S*.35,S*.72,210,25,20,.9);
+  // Vitres (reflet bleu)
+  box(P(mT(S*3.3,S*.38,S*.18)),S*.55,S*.18,S*.22,215,65,22,.85);
+  box(P(mT(S*3.3,S*.38,-S*.18)),S*.55,S*.18,S*.22,215,65,22,.85);
 
-  // ── Cockpit vitré ────────────────────────────────────
-  box(P(mT(S*2.8,S*.28,0)),S*1.1,S*.38,S*.65,210,60,25,.95);
-  // Vitre (bleu foncé)
-  box(P(mT(S*3.1,S*.32,0)),S*.5,S*.28,S*.5,215,55,18,.88);
+  // ── Soute (bosse dorsale légère) ─────────────────────
+  box(P(mT(S*.2,S*.38,0)),S*4.5,S*.22,S*.65,210,5,88);
 
-  // ── Ailes (longues et minces, dièdre positif) ────────
-  // Racine → milieu (gris clair dessus)
-  box(P(mT(-S*.2,S*.05,S*2.0),mRZ(.04)),S*2.2,S*.11,S*4.0,210,8,86);
-  box(P(mT(-S*.2,S*.05,-S*2.0),mRZ(-.04)),S*2.2,S*.11,S*4.0,210,8,86);
-  // Milieu → bout (plus fine)
-  box(P(mT(-S*.4,S*.3,S*5.2),mRZ(.12)),S*1.8,S*.08,S*2.8,210,6,82);
-  box(P(mT(-S*.4,S*.3,-S*5.2),mRZ(-.12)),S*1.8,S*.08,S*2.8,210,6,82);
-  // Winglets redressés (blanc pur)
-  box(P(mT(-S*.5,S*1.0,S*6.5),mRZ(.55)),S*.6,S*.9,S*.1,210,5,90);
-  box(P(mT(-S*.5,S*1.0,-S*6.5),mRZ(-.55)),S*.6,S*.9,S*.1,210,5,90);
+  // ── Ailes delta (courtes, large à la racine) ─────────
+  // Aile droite : racine large à l'arrière, bord d'attaque balayé
+  {
+    const wingFaces=[
+      // dessus aile droite (gris clair)
+      [P(mT(-S*.5, S*.05, S*.4)), P(mT(S*1.8, S*.05, S*.4)), P(mT(-S*2.2, S*.05, S*4.5)), P(mT(-S*3.5, S*.05, S*4.0))],
+      // dessus aile gauche
+      [P(mT(-S*.5, S*.05,-S*.4)), P(mT(S*1.8, S*.05,-S*.4)), P(mT(-S*2.2, S*.05,-S*4.5)), P(mT(-S*3.5, S*.05,-S*4.0))],
+    ];
+    wingFaces.forEach((corners,wi)=>{
+      const pts=corners.map(m=>proj(...mPt(m,[0,0,0])));
+      if(pts.some(q=>!q))return;
+      const depth=pts.reduce((s,p)=>s+p[2],0)/pts.length;
+      const col=wi===0?'hsl(210,6%,84%)':'hsl(210,6%,80%)';
+      poly(pts,col,null);
+    });
+    // Épaisseur aile (dessous plus sombre)
+    const underFaces=[
+      [P(mT(-S*.5,-S*.08,S*.4)),P(mT(S*1.8,-S*.08,S*.4)),P(mT(-S*2.2,-S*.08,S*4.5)),P(mT(-S*3.5,-S*.08,S*4.0))],
+      [P(mT(-S*.5,-S*.08,-S*.4)),P(mT(S*1.8,-S*.08,-S*.4)),P(mT(-S*2.2,-S*.08,-S*4.5)),P(mT(-S*3.5,-S*.08,-S*4.0))],
+    ];
+    underFaces.forEach(corners=>{
+      const pts=corners.map(m=>proj(...mPt(m,[0,0,0])));
+      if(pts.some(q=>!q))return;
+      poly(pts,'hsl(0,0%,12%)',null);
+    });
+  }
 
-  // ── Empennage horizontal ─────────────────────────────
-  box(P(mT(-S*3.8,S*.18,S*1.6),mRZ(.03)),S*.8,S*.08,S*3.2,210,8,86);
-  box(P(mT(-S*3.8,S*.18,-S*1.6),mRZ(-.03)),S*.8,S*.08,S*3.2,210,8,86);
-  // Dérive verticale (haute)
-  box(P(mT(-S*3.4,S*1.1,0),mRX(.02)),S*.9,S*2.0,S*.1,210,8,88);
-  // Bande bleue sur dérive (deux côtés)
-  box(P(mT(-S*3.4,S*1.6,S*.06)),S*.5,S*.8,S*.04,214,85,42);
-  box(P(mT(-S*3.4,S*1.6,-S*.06)),S*.5,S*.8,S*.04,214,85,42);
+  // ── Dérive verticale (haute et profilée) ─────────────
+  // Base large, sommet effilé vers l'avant
+  {
+    const dv=[
+      P(mT(-S*2.5, S*.05, 0)),
+      P(mT(-S*.8,  S*.05, 0)),
+      P(mT(-S*1.2, S*2.6, 0)),
+      P(mT(-S*2.8, S*2.0, 0)),
+    ];
+    [S*.04,-S*.04].forEach((off,si)=>{
+      const pts=dv.map(m=>proj(...mPt(mMul(m,mT(0,0,off)),[0,0,0])));
+      if(pts.some(q=>!q))return;
+      poly(pts,'hsl(210,5%,88%)',null);
+    });
+    // dessus dérive
+    const dtop=[P(mT(-S*1.2,S*2.6,S*.04)),P(mT(-S*1.2,S*2.6,-S*.04)),P(mT(-S*2.8,S*2.0,-S*.04)),P(mT(-S*2.8,S*2.0,S*.04))];
+    const dpts=dtop.map(m=>proj(...mPt(m,[0,0,0])));
+    if(!dpts.some(q=>!q))poly(dpts,'hsl(210,5%,78%)',null);
+  }
 
-  // ── Réacteurs sous les ailes ─────────────────────────
-  [-S*2.6,S*2.6].forEach(z=>{
-    // Nacelle (corps du réacteur)
-    cyl(P(mRZ(Math.PI/2),mT(0,-S*.28,z)),S*.28,S*2.4,12,0,0,30);
-    // Entrée d'air (anneau sombre)
-    cyl(P(mRZ(Math.PI/2),mT(S*1.3,-S*.28,z)),S*.3,S*.15,12,0,0,10);
-    // Tuyère arrière
-    cyl(P(mRZ(Math.PI/2),mT(-S*.95,-S*.28,z),mS(1,.82,.82)),S*.26,S*.4,10,0,0,20);
-    // Pylône (attache aile→réacteur)
-    box(P(mT(-S*.1,-S*.12,z)),S*.5,S*.32,S*.1,0,0,55);
-    // Souffle (lueur chaude derrière tuyère)
-    const tuyPt=proj(...mPt(P(mT(-S*1.2,-S*.28,z)),[0,0,0]));
+  // ── 3 moteurs principaux à l'arrière (SSME) ──────────
+  [[-S*.4,S*.5],[S*.0,-S*.32],[S*.0,S*.32]].forEach(([dy,dz],i)=>{
+    // Corps moteur
+    cyl(P(mRZ(Math.PI/2),mT(-S*4.6,dy,dz)),S*.28,S*1.0,10,0,0,25);
+    // Tuyère évasée
+    cyl(P(mRZ(Math.PI/2),mT(-S*5.1,dy,dz),mS(1,1.35,1.35)),S*.28,S*.35,10,0,0,15);
+    // Lueur plasma orange/bleu
+    const tuyPt=proj(...mPt(P(mT(-S*5.4,dy,dz)),[0,0,0]));
     if(tuyPt){
       cx.save();
-      cx.beginPath();cx.arc(tuyPt[0],tuyPt[1],S*1.2/(tuyPt[2]/30+1),0,Math.PI*2);
-      const g=cx.createRadialGradient(tuyPt[0],tuyPt[1],0,tuyPt[0],tuyPt[1],S*2/(tuyPt[2]/30+1));
-      g.addColorStop(0,'rgba(200,220,255,0.6)');g.addColorStop(.5,'rgba(160,200,255,0.2)');g.addColorStop(1,'rgba(0,0,0,0)');
+      const r2=S*2.2/(tuyPt[2]/30+1);
+      cx.beginPath();cx.arc(tuyPt[0],tuyPt[1],r2,0,Math.PI*2);
+      const g=cx.createRadialGradient(tuyPt[0],tuyPt[1],0,tuyPt[0],tuyPt[1],r2);
+      g.addColorStop(0,'rgba(180,220,255,0.75)');
+      g.addColorStop(.3,'rgba(80,160,255,0.4)');
+      g.addColorStop(.7,'rgba(255,120,40,0.15)');
+      g.addColorStop(1,'rgba(0,0,0,0)');
       cx.fillStyle=g;cx.fill();cx.restore();
     }
   });
 
+  // ── OMS pods (petits réacteurs de manœuvre aux flancs) ─
+  [-1,1].forEach(side=>{
+    const dz=side*S*.52;
+    box(P(mT(-S*3.2,S*.22,dz)),S*1.4,S*.28,S*.28,210,6,70);
+    // Tuyère OMS
+    cyl(P(mRZ(Math.PI/2),mT(-S*3.95,S*.22,dz)),S*.14,S*.22,8,0,0,18);
+  });
+
   // ── Train d'atterrissage (sorti si py<8, rentré sinon) ─
   const gearOut=py<8;
-  const gearFrac=gearOut?1:Math.max(0,1-(py-8)/4); // 0=rentré, 1=sorti
+  const gearFrac=gearOut?1:Math.max(0,1-(py-8)/4);
   if(gearFrac>0.05){
-    // Jambes principales
-    [-S*1.4,S*1.4].forEach(z=>{
-      const jH=S*.65*gearFrac;
-      box(P(mT(S*.1,-S*.45-jH*.5,z)),S*.08,jH,S*.08,0,0,22);
-      // Roue (pneu noir + jante grise)
-      cyl(P(mT(S*.1,-S*.45-jH,z),mRX(Math.PI/2)),S*.22*gearFrac,S*.12,8,0,0,15);
-      cyl(P(mT(S*.1,-S*.45-jH,z),mRX(Math.PI/2)),S*.14*gearFrac,S*.14,6,0,0,55);
+    // 2 jambes principales sous les ailes delta
+    [-S*2.2,S*2.2].forEach(z=>{
+      const jH=S*.7*gearFrac;
+      box(P(mT(-S*.8,-S*.38-jH*.5,z)),S*.1,jH,S*.1,0,0,20);
+      // Pneu double (navette réelle a 2 pneus par jambe)
+      [-S*.1,S*.1].forEach(oz=>{
+        cyl(P(mT(-S*.8,-S*.38-jH,z+oz),mRX(Math.PI/2)),S*.2*gearFrac,S*.10,8,0,0,12);
+        cyl(P(mT(-S*.8,-S*.38-jH,z+oz),mRX(Math.PI/2)),S*.12*gearFrac,S*.12,6,0,0,50);
+      });
     });
-    // Jambe avant
-    const jH2=S*.48*gearFrac;
-    box(P(mT(S*3.2,-S*.3-jH2*.5,0)),S*.07,jH2,S*.07,0,0,22);
-    // Roue avant
-    cyl(P(mT(S*3.2,-S*.3-jH2,0),mRX(Math.PI/2)),S*.17*gearFrac,S*.10,8,0,0,15);
-    cyl(P(mT(S*3.2,-S*.3-jH2,0),mRX(Math.PI/2)),S*.10*gearFrac,S*.12,6,0,0,55);
+    // Jambe avant (nez)
+    const jH2=S*.52*gearFrac;
+    box(P(mT(S*2.8,-S*.35-jH2*.5,0)),S*.08,jH2,S*.08,0,0,20);
+    cyl(P(mT(S*2.8,-S*.35-jH2,0),mRX(Math.PI/2)),S*.16*gearFrac,S*.12,8,0,0,12);
+    cyl(P(mT(S*2.8,-S*.35-jH2,0),mRX(Math.PI/2)),S*.10*gearFrac,S*.12,6,0,0,50);
   }
 
   // ── Feux de navigation ───────────────────────────────
-  // Vert droite, rouge gauche, blanc queue
   {
-    const fR=proj(...mPt(P(mT(-S*.4,S*.3,S*6.5)),[0,0,0]));
-    const fL=proj(...mPt(P(mT(-S*.4,S*.3,-S*6.5)),[0,0,0]));
-    const fT=proj(...mPt(P(mT(-S*4.3,S*2.1,0)),[0,0,0]));
+    const fR=proj(...mPt(P(mT(-S*3.0,S*.05,S*4.2)),[0,0,0]));
+    const fL=proj(...mPt(P(mT(-S*3.0,S*.05,-S*4.2)),[0,0,0]));
+    const fT=proj(...mPt(P(mT(-S*2.8,S*2.1,0)),[0,0,0]));
     [[fR,'#00ff88'],[fL,'#ff3030'],[fT,'#ffffff']].forEach(([pt,col])=>{
       if(!pt)return;
       cx.save();cx.beginPath();cx.arc(pt[0],pt[1],2.5,0,Math.PI*2);
-      cx.fillStyle=col;cx.shadowColor=col;cx.shadowBlur=6;cx.fill();cx.restore();
+      cx.fillStyle=col;cx.shadowColor=col;cx.shadowBlur=8;cx.fill();cx.restore();
     });
   }
+}
+
+function drawAirliner(){
+  // ══ AVION DE LIGNE (style Airbus A320) ══
+  const S=2.8;
+  const M0=mMul(mT(px,py,pz),mRY(-yaw),mRX(-pitch*.95),mRZ(-roll));
+  const P=(...args)=>mMul(M0,...args);
+  // Fuselage
+  cyl(P(mRZ(Math.PI/2)),S*.38,S*10,14,210,8,94);
+  // Nez
+  {const segs=12,r=S*.38,faces2=[];
+  const tip=mPt(P(mT(S*5.2,0,0)),[0,0,0]);
+  for(let i=0;i<segs;i++){const a0=i/segs*Math.PI*2,a1=(i+1)/segs*Math.PI*2;
+    const b0=mPt(P(mT(S*3.5,0,0),mRZ(Math.PI/2)),[Math.cos(a0)*r,0,Math.sin(a0)*r]);
+    const b1=mPt(P(mT(S*3.5,0,0),mRZ(Math.PI/2)),[Math.cos(a1)*r,0,Math.sin(a1)*r]);
+    const pts=[proj(...tip),proj(...b0),proj(...b1)];
+    if(pts.some(q=>!q))continue;
+    faces2.push({pts,depth:(pts[0][2]+pts[1][2]+pts[2][2])/3});}
+  faces2.sort((a,b)=>b.depth-a.depth).forEach(f=>poly(f.pts,'#e8ecf0',null));}
+  cyl(P(mRZ(Math.PI/2),mT(S*3.5,0,0),mS(1,.55,.55)),S*.38,S*3.5,12,210,8,88);
+  box(P(mT(S*.3,S*.28,S*.4)),S*8,S*.16,S*.04,214,85,42);
+  box(P(mT(S*.3,S*.28,-S*.4)),S*8,S*.16,S*.04,214,85,42);
+  box(P(mT(S*2.8,S*.28,0)),S*1.1,S*.38,S*.65,210,60,25,.95);
+  box(P(mT(S*3.1,S*.32,0)),S*.5,S*.28,S*.5,215,55,18,.88);
+  // Ailes
+  box(P(mT(-S*.2,S*.05,S*2.0),mRZ(.04)),S*2.2,S*.11,S*4.0,210,8,86);
+  box(P(mT(-S*.2,S*.05,-S*2.0),mRZ(-.04)),S*2.2,S*.11,S*4.0,210,8,86);
+  box(P(mT(-S*.4,S*.3,S*5.2),mRZ(.12)),S*1.8,S*.08,S*2.8,210,6,82);
+  box(P(mT(-S*.4,S*.3,-S*5.2),mRZ(-.12)),S*1.8,S*.08,S*2.8,210,6,82);
+  box(P(mT(-S*.5,S*1.0,S*6.5),mRZ(.55)),S*.6,S*.9,S*.1,210,5,90);
+  box(P(mT(-S*.5,S*1.0,-S*6.5),mRZ(-.55)),S*.6,S*.9,S*.1,210,5,90);
+  // Empennage
+  box(P(mT(-S*3.8,S*.18,S*1.6),mRZ(.03)),S*.8,S*.08,S*3.2,210,8,86);
+  box(P(mT(-S*3.8,S*.18,-S*1.6),mRZ(-.03)),S*.8,S*.08,S*3.2,210,8,86);
+  box(P(mT(-S*3.4,S*1.1,0),mRX(.02)),S*.9,S*2.0,S*.1,210,8,88);
+  box(P(mT(-S*3.4,S*1.6,S*.06)),S*.5,S*.8,S*.04,214,85,42);
+  box(P(mT(-S*3.4,S*1.6,-S*.06)),S*.5,S*.8,S*.04,214,85,42);
+  // Réacteurs
+  [-S*2.6,S*2.6].forEach(z=>{
+    cyl(P(mRZ(Math.PI/2),mT(0,-S*.28,z)),S*.28,S*2.4,12,0,0,30);
+    cyl(P(mRZ(Math.PI/2),mT(S*1.3,-S*.28,z)),S*.3,S*.15,12,0,0,10);
+    cyl(P(mRZ(Math.PI/2),mT(-S*.95,-S*.28,z),mS(1,.82,.82)),S*.26,S*.4,10,0,0,20);
+    box(P(mT(-S*.1,-S*.12,z)),S*.5,S*.32,S*.1,0,0,55);
+    const tuyPt=proj(...mPt(P(mT(-S*1.2,-S*.28,z)),[0,0,0]));
+    if(tuyPt){cx.save();cx.beginPath();cx.arc(tuyPt[0],tuyPt[1],S*1.2/(tuyPt[2]/30+1),0,Math.PI*2);
+      const g=cx.createRadialGradient(tuyPt[0],tuyPt[1],0,tuyPt[0],tuyPt[1],S*2/(tuyPt[2]/30+1));
+      g.addColorStop(0,'rgba(200,220,255,0.6)');g.addColorStop(.5,'rgba(160,200,255,0.2)');g.addColorStop(1,'rgba(0,0,0,0)');
+      cx.fillStyle=g;cx.fill();cx.restore();}
+  });
+  // Train
+  const gF=py<8?1:Math.max(0,1-(py-8)/4);
+  if(gF>0.05){
+    [-S*1.4,S*1.4].forEach(z=>{const jH=S*.65*gF;
+      box(P(mT(S*.1,-S*.45-jH*.5,z)),S*.08,jH,S*.08,0,0,22);
+      cyl(P(mT(S*.1,-S*.45-jH,z),mRX(Math.PI/2)),S*.22*gF,S*.12,8,0,0,15);
+      cyl(P(mT(S*.1,-S*.45-jH,z),mRX(Math.PI/2)),S*.14*gF,S*.14,6,0,0,55);});
+    const jH2=S*.48*gF;
+    box(P(mT(S*3.2,-S*.3-jH2*.5,0)),S*.07,jH2,S*.07,0,0,22);
+    cyl(P(mT(S*3.2,-S*.3-jH2,0),mRX(Math.PI/2)),S*.17*gF,S*.10,8,0,0,15);
+    cyl(P(mT(S*3.2,-S*.3-jH2,0),mRX(Math.PI/2)),S*.10*gF,S*.12,6,0,0,55);}
+  // Feux
+  {const fR=proj(...mPt(P(mT(-S*.4,S*.3,S*6.5)),[0,0,0]));
+  const fL=proj(...mPt(P(mT(-S*.4,S*.3,-S*6.5)),[0,0,0]));
+  const fT=proj(...mPt(P(mT(-S*4.3,S*2.1,0)),[0,0,0]));
+  [[fR,'#00ff88'],[fL,'#ff3030'],[fT,'#ffffff']].forEach(([pt,col])=>{
+    if(!pt)return;cx.save();cx.beginPath();cx.arc(pt[0],pt[1],2.5,0,Math.PI*2);
+    cx.fillStyle=col;cx.shadowColor=col;cx.shadowBlur=6;cx.fill();cx.restore();});}
+}
+
+function drawFighter(){
+  // ══ CHASSEUR (style Rafale / F-16) ══
+  const S=2.5;
+  const M0=mMul(mT(px,py,pz),mRY(-yaw),mRX(-pitch*.95),mRZ(-roll));
+  const P=(...args)=>mMul(M0,...args);
+  // Fuselage effilé gris foncé
+  cyl(P(mRZ(Math.PI/2)),S*.28,S*8.5,12,220,8,52);
+  // Nez pointu long
+  {const segs=10,r=S*.28,faces2=[];
+  const tip=mPt(P(mT(S*6.0,0,0)),[0,0,0]);
+  for(let i=0;i<segs;i++){const a0=i/segs*Math.PI*2,a1=(i+1)/segs*Math.PI*2;
+    const b0=mPt(P(mT(S*3.5,0,0),mRZ(Math.PI/2)),[Math.cos(a0)*r,0,Math.sin(a0)*r]);
+    const b1=mPt(P(mT(S*3.5,0,0),mRZ(Math.PI/2)),[Math.cos(a1)*r,0,Math.sin(a1)*r]);
+    const pts=[proj(...tip),proj(...b0),proj(...b1)];
+    if(pts.some(q=>!q))continue;
+    faces2.push({pts,depth:(pts[0][2]+pts[1][2]+pts[2][2])/3});}
+  faces2.sort((a,b)=>b.depth-a.depth).forEach(f=>poly(f.pts,'hsl(220,8%,60%)',null));}
+  // Cockpit proéminent (bulle)
+  box(P(mT(S*2.5,S*.38,0)),S*1.6,S*.45,S*.62,215,45,18,.85);
+  box(P(mT(S*2.9,S*.48,0)),S*.7,S*.28,S*.45,215,55,15,.8);
+  // Ailes delta courtes et très balayées
+  {const wf=[
+    [P(mT(S*.2,S*.02,S*.3)),P(mT(S*2.0,S*.02,S*.3)),P(mT(-S*1.8,S*.02,S*3.8)),P(mT(-S*2.5,S*.02,S*3.0))],
+    [P(mT(S*.2,S*.02,-S*.3)),P(mT(S*2.0,S*.02,-S*.3)),P(mT(-S*1.8,S*.02,-S*3.8)),P(mT(-S*2.5,S*.02,-S*3.0))],
+  ];
+  wf.forEach(corners=>{
+    const pts=corners.map(m=>proj(...mPt(m,[0,0,0])));
+    if(pts.some(q=>!q))return;poly(pts,'hsl(220,6%,58%)',null);});
+  // Dessous aile (camouflage)
+  [[P(mT(S*.2,-S*.06,S*.3)),P(mT(S*2.0,-S*.06,S*.3)),P(mT(-S*1.8,-S*.06,S*3.8)),P(mT(-S*2.5,-S*.06,S*3.0))],
+   [P(mT(S*.2,-S*.06,-S*.3)),P(mT(S*2.0,-S*.06,-S*.3)),P(mT(-S*1.8,-S*.06,-S*3.8)),P(mT(-S*2.5,-S*.06,-S*3.0))]
+  ].forEach(corners=>{const pts=corners.map(m=>proj(...mPt(m,[0,0,0])));
+    if(pts.some(q=>!q))return;poly(pts,'hsl(220,8%,35%)',null);});}
+  // Canards (petites ailes avant)
+  box(P(mT(S*2.0,S*.05,S*.5),mRZ(-.2)),S*1.0,S*.06,S*1.4,220,6,55);
+  box(P(mT(S*2.0,S*.05,-S*.5),mRZ(.2)),S*1.0,S*.06,S*1.4,220,6,55);
+  // Dérive double (deux dérives inclinées)
+  box(P(mT(-S*2.2,S*.8,S*.5),mRZ(.3),mRX(-.12)),S*.8,S*1.6,S*.08,220,6,55);
+  box(P(mT(-S*2.2,S*.8,-S*.5),mRZ(.3),mRX(.12)),S*.8,S*1.6,S*.08,220,6,55);
+  // Réacteur simple (arrière, entrée d'air ventrale)
+  cyl(P(mRZ(Math.PI/2),mT(-S*3.2,0,0)),S*.32,S*2.0,10,220,5,30);
+  cyl(P(mRZ(Math.PI/2),mT(S*1.5,-S*.22,0)),S*.28,S*.3,10,220,5,20); // prise d'air
+  cyl(P(mRZ(Math.PI/2),mT(-S*4.2,0,0),mS(1,1.3,1.3)),S*.32,S*.4,10,220,4,22); // tuyère
+  // Postcombustion
+  const tP=proj(...mPt(P(mT(-S*4.6,0,0)),[0,0,0]));
+  if(tP){cx.save();const r2=S*2.5/(tP[2]/30+1);cx.beginPath();cx.arc(tP[0],tP[1],r2,0,Math.PI*2);
+    const g=cx.createRadialGradient(tP[0],tP[1],0,tP[0],tP[1],r2);
+    g.addColorStop(0,'rgba(255,240,100,0.9)');g.addColorStop(.3,'rgba(255,100,20,0.6)');
+    g.addColorStop(.7,'rgba(200,50,10,0.2)');g.addColorStop(1,'rgba(0,0,0,0)');
+    cx.fillStyle=g;cx.fill();cx.restore();}
+  // Missiles sous les ailes
+  [-S*1.8,S*1.8].forEach(z=>{
+    box(P(mT(-S*.5,-S*.14,z)),S*1.4,S*.1,S*.1,220,4,35);});
+  // Train
+  const gF=py<8?1:Math.max(0,1-(py-8)/4);
+  if(gF>0.05){
+    [-S*1.0,S*1.0].forEach(z=>{const jH=S*.5*gF;
+      box(P(mT(0,-S*.32-jH*.5,z)),S*.07,jH,S*.07,0,0,20);
+      cyl(P(mT(0,-S*.32-jH,z),mRX(Math.PI/2)),S*.17*gF,S*.10,8,0,0,12);});
+    const jH2=S*.4*gF;
+    box(P(mT(S*3.0,-S*.28-jH2*.5,0)),S*.06,jH2,S*.06,0,0,20);
+    cyl(P(mT(S*3.0,-S*.28-jH2,0),mRX(Math.PI/2)),S*.14*gF,S*.10,8,0,0,12);}
+  // Feux
+  {const fR=proj(...mPt(P(mT(-S*2.0,S*.02,S*3.6)),[0,0,0]));
+  const fL=proj(...mPt(P(mT(-S*2.0,S*.02,-S*3.6)),[0,0,0]));
+  [[fR,'#00ff88'],[fL,'#ff3030']].forEach(([pt,col])=>{
+    if(!pt)return;cx.save();cx.beginPath();cx.arc(pt[0],pt[1],2,0,Math.PI*2);
+    cx.fillStyle=col;cx.shadowColor=col;cx.shadowBlur=6;cx.fill();cx.restore();});}
 }
 
 function drawScene(){
