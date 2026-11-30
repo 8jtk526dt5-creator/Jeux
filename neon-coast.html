@@ -112,12 +112,13 @@ function blockType(kx,ky){
     const ky=ky0+cc*20,bt=cc?blockType2(kx,ky0):blockType(kx,ky),tx0=8+kx*8,ty0=8+ky*8,PL=cc?PAL2:PAL;
     if(bt==='bldg'){
       const down=Math.abs(kx-3)<=1&&Math.abs(ky0-3)<=1;
-      const pat=(kx===0&&ky===0)?0:Math.floor(R()*4);
+      const rp=R(),pat=(kx===0&&ky===0&&cc===0)?0:(down&&hsh(kx*7+cc*31,ky*13+5)<.6?0:Math.floor(rp*4));
       let rects=pat===0?[[0,0,4,4]]:pat===1?[[0,0,2,4],[2,0,2,4]]:pat===2?[[0,0,4,2],[0,2,4,2]]:[[0,0,2,2],[2,0,2,2],[0,2,2,2],[2,2,2,2]];
       for(const q of rects){
-        const z=cc?(down?120+R()*200:55+R()*95):(down?150+R()*310:70+R()*170);
+        let z=cc?(down?120+R()*200:55+R()*95):(down?150+R()*310:70+R()*170);
+        if(down&&pat===0){z=cc?(300+hsh(kx+cc*9,ky*3+1)*260):(380+hsh(kx+3,ky*5+2)*340);if(!cc&&kx===3&&ky===3)z=760}
         const id=buildings.length,col=PL[Math.floor(R()*PL.length)];
-        const b={x:(tx0+1+q[0])*TS,y:(ty0+1+q[1])*TS,w:q[2]*TS,h:q[3]*TS,z:z,col:col,neon:NEON[Math.floor(R()*NEON.length)],ant:z>300&&R()<.7,hosp:cc===0&&kx===0&&ky===0,kx,ky,dn:down,cc};
+        const b={x:(tx0+1+q[0])*TS,y:(ty0+1+q[1])*TS,w:q[2]*TS,h:q[3]*TS,z:z,col:col,neon:NEON[Math.floor(R()*NEON.length)],ant:z>300&&(pat===0||R()<.7),hosp:cc===0&&kx===0&&ky===0,kx,ky,dn:down,cc};
         b.cx=b.x+b.w/2;b.cy=b.y+b.h/2;buildings.push(b);
         for(let yy=0;yy<q[3];yy++)for(let xx=0;xx<q[2];xx++)tileB[(ty0+1+q[1]+yy)*N+tx0+1+q[0]+xx]=id;
       }
@@ -1121,6 +1122,8 @@ function update(dt){
     }
   }
   for(const p of peds)updatePed(p,dt);
+  if(peds.some(p=>p.entered))peds=peds.filter(p=>!p.entered);
+  shopCustomers(dt);
   updateBullets(dt);
   for(const p of parts){
     p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.grow)p.r=Math.max(.5,p.r+p.grow*dt);
@@ -1204,6 +1207,7 @@ function saveGame(manual){
 function loadGame(){
   const o=readSave();if(!o)return false;
   if(typeof o.jac==='string'&&/^#[0-9a-f]{6}$/i.test(o.jac))P.jac=o.jac;
+  if(blockPx(P.x,P.y)&&!P.car)fastTravel(P.x,P.y);
   P.money=o.money|0;P.hp=clamp(+o.hp||100,1,100);P.armor=clamp(+o.armor||0,0,100);
   P.weapons=Array.from({length:WEAP.length},(_,i)=>i===0||!!(o.weapons&&o.weapons[i]));P.ammo=Array.from({length:WEAP.length},(_,i)=>i===0?-1:Math.max(0,(o.ammo&&o.ammo[i])|0));
   P.wi=(o.wi>=0&&o.wi<WEAP.length&&P.weapons[o.wi])?o.wi|0:0;P.hol=!!o.hol;P.kills=o.kills|0;
@@ -1405,6 +1409,7 @@ function exitShop(){
   inside=null;
 }
 function updateInterior(dt){
+  shopCustomers(dt);
   gameT+=dt;shake*=Math.exp(-6*dt);redFlash=Math.max(0,redFlash-dt);
   const inp=getInput(),IN=inside,sh=IN.sh,cl=IN.clerk;
   for(const q of SHOPS)if(q.cd>0)q.cd-=dt;
@@ -1574,6 +1579,11 @@ function updatePlayer(dt){
   nearCar=null;if(!P.car){let bd=75;for(const c of cars){if(c.dead||c.mode==='player'||c.mode==='air')continue;const d=Math.hypot(c.x-P.x,c.y-P.y);if(d<bd){bd=d;nearCar=c}}}
 }
 function startRob(sh){ROB={sh,cl:sh.clerk,t:0,need:3.2};sh.clerk.hands=true;if(Math.random()<.6)crime(2);toast('BRAQUAGE EN COURS… NE BOUGE PAS !',2000)}
+function shopCustomers(dt){
+  for(const sh of SHOPS){if(!sh.cust||!sh.cust.length)continue;
+    for(let i=sh.cust.length-1;i>=0;i--){const c=sh.cust[i];c.t-=dt;
+      if(c.t<=0){sh.cust.splice(i,1);const p=c.p;p.entered=false;p.goal=null;p.x=sh.x;p.y=sh.y+32;p.a=Math.PI/2+rnd(-.6,.6);p.ta=p.a;p.cv=40;p.idle=0;p.chatT=0;p.chat=null;p.shopCd=rnd(45,90);peds.push(p)}}}
+}
 let fadeT=0;const PH={on:false,btns:[],msg:''};
 function dispatch(type,role){
   let best=null,bd=1e9;
@@ -1680,11 +1690,15 @@ function drawPhone(){
 function updatePed(p,dt){
   if(p.dead){p.deadT+=dt;return}
   if(p.stag>0){p.stag-=dt;const nx=p.x+p.sx*dt,ny=p.y+p.sy*dt;if(!blockPx(nx,ny)){p.x=nx;p.y=ny}p.sx*=Math.exp(-6*dt);p.sy*=Math.exp(-6*dt);p.sp=0;return}
+  if(p.greetT>0)p.greetT-=dt;if(p.greetCd>0)p.greetCd-=dt;
   if(p.goal){
+    if(p.goal.shop&&(p.flee>0||p.hostile)){p.goal=null;return}
+    if(p.goal.t!==undefined){p.goal.t-=dt;if(p.goal.t<=0){p.goal=null;return}}
     const gd=Math.hypot(p.goal.x-p.x,p.goal.y-p.y);
     if(gd>30){const a=Math.atan2(p.goal.y-p.y,p.goal.x-p.x);p.a+=clamp(angDiff(p.a,a),-9*dt,9*dt);const nx=p.x+Math.cos(p.a)*72*dt,ny=p.y+Math.sin(p.a)*72*dt;
       if(!blockPx(nx,ny)){p.x=nx;p.y=ny}else{p.x+=Math.cos(p.a+1.5)*60*dt;p.y+=Math.sin(p.a+1.5)*60*dt}
       p.walk+=dt*7.5;p.sp=72;p.cv=72}
+    else if(p.goal.shop){const sh=p.goal.shop;sh.cust=sh.cust||[];sh.cust.push({p,t:rnd(10,26),ix:rnd(40,260),iy:rnd(108,172),ia:rnd(0,TAU)});p.entered=true;p.goal=null;p.sp=0;return}
     else{p.sp=0;p.cv=0;p.a+=angDiff(p.a,Math.atan2(P.y-p.y,P.x-p.x))*Math.min(1,dt*6)}
     return}
   const dp=Math.hypot(P.x-p.x,P.y-p.y);
@@ -1707,6 +1721,15 @@ function updatePed(p,dt){
     }
   }else if(p.kind==='civ'||p.hostile===false){
     if(p.cv===undefined){p.cv=0;p.ta=p.a}
+    if(p.chatT>0){
+      if(p.flee>0||!p.chat||p.chat.dead||p.chat.flee>0||!(p.chat.chatT>0)){p.chatT=0;p.chat=null}
+      else{p.chatT-=dt;p.a+=angDiff(p.a,Math.atan2(p.chat.y-p.y,p.chat.x-p.x))*Math.min(1,dt*6);p.cv*=Math.exp(-8*dt);p.sp=0;if(p.chatT<=0){p.chat=null;p.idle=0;p.timer=rnd(.5,2)}return}
+    }else if(p.idle>0&&p.flee<=0&&!p.chat&&p.cv<8){
+      for(const q of peds){if(q===p||q.dead||q.kind!=='civ'||q.chatT>0||q.flee>0||q.goal)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<46&&d>16){const T=rnd(4,9);p.chat=q;q.chat=p;p.chatT=q.chatT=T;break}}
+    }
+    if(dp<80&&!P.car&&P.hol&&!P.dead&&!(p.greetT>0)&&!(p.greetCd>0)&&!(p.chatT>0)&&p.flee<=0){p.greetT=2;p.greetCd=45+Math.random()*30;p.idle=1.6;p.a+=angDiff(p.a,Math.atan2(P.y-p.y,P.x-p.x))*.6}
+    if(!p.goal&&p.flee<=0&&!(p.idle>0)){p.shopCd=(p.shopCd===undefined?rnd(4,35):p.shopCd)-dt;
+      if(p.shopCd<=0){p.shopCd=rnd(30,70);let bs=null,bd=420;for(const sh of SHOPS){if(sh.type==='home'||(sh.cust&&sh.cust.length>=4))continue;const d=Math.hypot(sh.x-p.x,sh.y-p.y);if(d<bd){bd=d;bs=sh}}if(bs&&Math.random()<.65)p.goal={x:bs.x,y:bs.y,shop:bs,t:18}}}
     if(p.flee>0){p.flee-=dt;const da=angDiff(p.a,p.fa);p.a+=clamp(da,-9*dt,9*dt);p.ta=p.a;p.cv+=(100-p.cv)*Math.min(1,dt*7);vx=Math.cos(p.a)*p.cv;vy=Math.sin(p.a)*p.cv;p.walk+=dt*p.cv*.1}
     else if(p.idle>0){p.idle-=dt;p.cv*=Math.exp(-6*dt);if(p.cv>3){vx=Math.cos(p.a)*p.cv;vy=Math.sin(p.a)*p.cv;p.walk+=dt*p.cv*.1}
       else if(Math.random()<dt*.6)p.a+=rnd(-.5,.5)}
@@ -2898,7 +2921,9 @@ function shadowsMesh(ex,ez){
 }
 function buildDyn(ex,ez,night){
   D.n=0;T.n=0;Gb.n=0;
-  if(inside){interiorMesh(ex,ez);pedMesh(P,true);if(inside.sh.type!=='home')pedMesh(inside.clerk,false);return}
+  if(inside){interiorMesh(ex,ez);pedMesh(P,true);if(inside.sh.type!=='home')pedMesh(inside.clerk,false);
+    if(inside.sh.cust)for(const c of inside.sh.cust){const q=c.q||(c.q=Object.assign({},c.p,{goal:null}));q.x=OX+c.ix;q.y=OZ+c.iy;q.a=c.ia+Math.sin(gameT*.5+c.ix)*.4;q.sp=0;q.cv=0;pedMesh(q,false)}
+    return}
   if(SUNON)shadowsMesh(ex,ez);
   faunaMesh(ex,ez,night);
   {
@@ -3158,6 +3183,8 @@ function drawLabels(){
   if(!M){for(const v of GIV)if(v.cd<=0)lab(v.x,250,'M','#ffd23f',v.y)}
   else lab(M.x,300,'◆','#ffe14d',M.y);
   for(let i=0;i<WPTS.length;i++)lab(WPTS[i].x,270,String(i+1),WCOL[i],WPTS[i].y);
+  for(const p of peds){if(p.dead||!(p.chatT>0||p.greetT>0))continue;if(Math.hypot(p.x-P.x,p.y-P.y)>420)continue;const s2=w2s(p.x,46,p.y);if(!s2)continue;
+    txt(p.greetT>0?'👋':((Math.floor(gameT*2+p.walk)&1)?'💬':'…'),s2[0],s2[1],18,'#fff','center',3)}
 }
 
 /* ----------------------------- HUD ----------------------------- */
