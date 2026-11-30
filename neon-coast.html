@@ -665,7 +665,7 @@ function damageCar(c,d){if(c.dead||d<=0)return;c.hp-=d*(c.spec.armor||1);if(c.hp
 function wreck(c){
   c.dead=true;c.hp=0;const wasP=P.car===c;c.mode='wreck';c.burnT=24;c.color='#2a2630';c.driver=false;
   explode(c.x,c.y,wasP?'p':'x');
-  if(wasP){P.car=null;P.x=c.x+Math.cos(c.a+1.57)*40;P.y=c.y+Math.sin(c.a+1.57)*40;pushOut(P,8,2);hurt(40)}
+  if(wasP){P.car=null;P.x=c.x+Math.cos(c.a+1.57)*40;P.y=c.y+Math.sin(c.a+1.57)*40;pushOut(P,8,2)}
   if(M&&M.tcar===c)failM('La voiture a été détruite');
   crime(1);
 }
@@ -991,7 +991,7 @@ function explode(x,y,src){
   for(const p of peds){if(p.dead)continue;if(Math.hypot(p.x-x,p.y-y)<100)killPed(p,Math.hypot(P.x-x,P.y-y)<500)}
   if(!P.dead){const d=Math.hypot(P.x-x,P.y-y);if(d<105&&!(src==='p'))hurt(45*(1-d/105))}
 }
-function hurt(d){if(P.dead)return;if(P.armor>0){const a=Math.min(P.armor,d*.7);P.armor-=a;d-=a}P.hp-=d;redFlash=.5;if(P.hp<=0)die()}
+function hurt(d){if(P.dead||P.car)return;if(P.armor>0){const a=Math.min(P.armor,d*.7);P.armor-=a;d-=a}P.hp-=d;redFlash=.5;if(P.hp<=0)die()}
 function die(){
   P.dead=true;P.deadT=3.4;
   if(P.car){const c=P.car;c.mode='idle';P.car=null}
@@ -1003,6 +1003,49 @@ function respawn(){
   cars=cars.filter(c=>c.mode!=='cop'&&c.mode!=='air');peds=peds.filter(p=>p.kind!=='cop');
   toast('SOINS À L\'HÔPITAL  −'+money(loss),2800);
 }
+
+/* ============================ GANGS ============================ */
+const GDEF=[['#8a1d7a','Violets'],['#1f9a3e','Verts'],['#e0701a','Orange'],['#d02a34','Rouges'],['#1a8fd0','Bleus'],['#d8c21a','Jaunes']];
+const TERR=[];
+function gangSpot(T,r){
+  for(let i=0;i<30;i++){const a=rnd(0,TAU),d=rnd(8,r),x=T.x+Math.cos(a)*d,y=T.y+Math.sin(a)*d;
+    const tx=Math.floor(x/TS),ty=Math.floor(y/TS);const tt=tiles[ty*N+tx];
+    if(tt===TB||tt===TW||tt===TF||tt===TR||tt===TC||propHit(x,y,6))continue;return{x,y}}
+  return{x:T.x,y:T.y}}
+function addGangster(T){
+  const q=gangSpot(T,55),p=mkPed('gang',q.x,q.y);p.hp=55;p.hostile=false;p.terr=T;p.col=T.col;p.shopCd=1e9;p.hx=q.x;p.hy=q.y;p.spd=rnd(18,28);
+  T.mem.push(p);return p}
+function spawnGangs(){
+  TERR.length=0;peds=peds.filter(p=>!p.terr);let tries=0;
+  while(TERR.length<9&&tries++<6000){
+    const c2=TERR.length>=6,tx=ri(I0,I1),ty=ri(c2?I0b:I0,c2?I1b:I1);
+    if(tiles[ty*N+tx]!==TSW)continue;const x=(tx+.5)*TS,y=(ty+.5)*TS;
+    if(inBaseP(x,y)||Math.hypot(x-P.x,y-P.y)<500)continue;
+    if(TERR.some(o=>Math.hypot(o.x-x,o.y-y)<420))continue;
+    const d=GDEF[TERR.length%GDEF.length];
+    const T={x,y,col:d[0],name:d[1],mem:[],calm:0,wcd:0,resp:0,hot:false};TERR.push(T);
+    for(let k=0;k<5;k++)addGangster(T);
+  }
+}
+function gangUpdate(dt){
+  if(inside)return;
+  for(const T of TERR){
+    T.mem=T.mem.filter(p=>peds.includes(p));
+    const live=T.mem.filter(p=>!p.dead);
+    const dc=Math.hypot(T.x-P.x,T.y-P.y);
+    let trig=live.some(p=>p.hostile);
+    if(!trig&&!P.dead)for(const p of live){const d=Math.hypot(p.x-P.x,p.y-P.y);
+      if(d<(P.car?95:(P.hol?190:105))){trig=true;break}}
+    if(trig&&!P.dead){T.calm=0;if(!T.hot){T.hot=true;toast('LES '+T.name.toUpperCase()+' T\'ONT REPÉRÉ !',2200)}for(const p of live)p.hostile=true}
+    else if(T.hot){T.calm+=dt;if(T.calm>7&&(dc>650||P.dead)){T.hot=false;for(const p of live){p.hostile=false;p.x=p.hx;p.y=p.hy}}}
+    if(!T.hot){
+      for(const p of live){p.flee=0;p.shopCd=1e9;const dx=p.hx-p.x,dy=p.hy-p.y;if(dx*dx+dy*dy>3600)p.ta=Math.atan2(dy,dx)}
+      if(dc<300&&T.wcd<=0&&!P.dead){T.wcd=50;toast('TERRITOIRE DES '+T.name.toUpperCase(),2000)}
+    }
+    T.wcd-=dt;
+    if(live.length<5&&dc>900){T.resp+=dt;if(T.resp>60){T.resp=0;const p=addGangster(T);p.hostile=false}}
+  }
+}
 function killPed(p,byP){
   if(p.dead)return;p.dead=true;p.deadT=0;p.hands=false;
   if(p.kind==='clerk'&&byP){crime(Math.max(P.wanted,2));pickups.push({kind:'cash',x:p.x,y:p.y+14,t:0,val:ri(1,3)*100,home:false})}
@@ -1011,6 +1054,7 @@ function killPed(p,byP){
     if(p.kind==='cop')crime(Math.min(5,P.wanted+1+(P.wanted<2?1:0)));
     else if(p.kind==='civ')crime(1);
     else if(p.kind==='soldier')crime(Math.max(P.wanted,4));
+    else if(p.kind==='gang'&&p.terr){pickups.push({kind:'cash',x:p.x,y:p.y,t:0,val:ri(1,4)*60,home:false})}
     if(p.kind==='civ'&&Math.random()<.6)pickups.push({kind:'cash',x:p.x,y:p.y,t:0,val:ri(1,3)*40,home:false});
   }
 }
@@ -1122,6 +1166,7 @@ function update(dt){
     }
   }
   for(const p of peds)updatePed(p,dt);
+  gangUpdate(dt);
   if(peds.some(p=>p.entered))peds=peds.filter(p=>!p.entered);
   shopCustomers(dt);
   updateBullets(dt);
@@ -1151,11 +1196,14 @@ function update(dt){
   for(const t of toasts)t.life-=dt;toasts=toasts.filter(t=>t.life>0);
   // caméra
   const sp=P.car?Math.hypot(P.car.vx,P.car.vy):0;
-  const ht=(P.car?P.car.a:P.a)+cam.off;
-  {const pa=P.car?P.car.a:P.a;if(cam._pa!==undefined&&!camDrag&&!P.car)cam.head+=angDiff(cam._pa,pa);cam._pa=pa}
-  cam.head+=angDiff(cam.head,ht)*Math.min(1,dt*(camDrag?18:(P.car?3.2:9)));
+  let ht=(P.car?P.car.a:P.a)+cam.off;
+  if(P.car){const c=P.car,fw=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a);
+    if(fw>110&&sp>110)ht+=clamp(angDiff(c.a,Math.atan2(c.vy,c.vx)),-.7,.7)*.4}
+  {const pa=P.car?P.car.a:P.a;if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,pa)*(P.car?.72:.6);cam._pa=pa}
+  {const rate=camDrag?18:(P.car?(4.2+Math.min(sp,400)/200):6),step=angDiff(cam.head,ht)*Math.min(1,dt*rate),mx=(camDrag?9:3.4)*dt;
+   cam.head+=clamp(step,-mx,mx)}
   cam.idle=camDrag?0:cam.idle+dt;
-  {const mv=P.car?Math.hypot(P.car.vx,P.car.vy):Math.hypot(P.vx,P.vy);if(!camDrag&&cam.idle>2.4&&mv>25){const d=Math.exp(-dt*1.5);cam.off*=d;cam.pit*=d}}
+  {const mv=P.car?Math.hypot(P.car.vx,P.car.vy):Math.hypot(P.vx,P.vy);if(!camDrag&&cam.idle>1.8&&mv>25){const d=Math.exp(-dt*2.2);cam.off*=d;cam.pit*=d}}
   const lx=P.car?P.car.vx*.12:0,ly=P.car?P.car.vy*.12:0;
   cam.x=lerp(cam.x,P.x+lx,Math.min(1,dt*9));cam.y=lerp(cam.y,P.y+ly,Math.min(1,dt*9));
   const zt=Math.min(W,H)/560*(P.car?1-.3*clamp(sp/450,0,1):1.3);
@@ -1220,7 +1268,7 @@ function loadGame(){
   helpT=0;toast('PARTIE CHARGÉE',1600);return true;
 }
 function startGame(cont){
-  initAudio();state='play';
+  initAudio();state='play';if(!TERR.length)spawnGangs();
   if(cont){const so=readSave();loadGame();if(so&&!so.hw)homeWp()}else{WPTS.length=0;try{localStorage.removeItem(SAVE_KEY)}catch(_){}homeWp()}
   titleSave=null;
 }
@@ -1725,9 +1773,9 @@ function updatePed(p,dt){
       if(p.flee>0||!p.chat||p.chat.dead||p.chat.flee>0||!(p.chat.chatT>0)){p.chatT=0;p.chat=null}
       else{p.chatT-=dt;p.a+=angDiff(p.a,Math.atan2(p.chat.y-p.y,p.chat.x-p.x))*Math.min(1,dt*6);p.cv*=Math.exp(-8*dt);p.sp=0;if(p.chatT<=0){p.chat=null;p.idle=0;p.timer=rnd(.5,2)}return}
     }else if(p.idle>0&&p.flee<=0&&!p.chat&&p.cv<8){
-      for(const q of peds){if(q===p||q.dead||q.kind!=='civ'||q.chatT>0||q.flee>0||q.goal)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<46&&d>16){const T=rnd(4,9);p.chat=q;q.chat=p;p.chatT=q.chatT=T;break}}
+      for(const q of peds){if(q===p||q.dead||q.kind!==p.kind||q.chatT>0||q.flee>0||q.goal)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<46&&d>16){const T=rnd(4,9);p.chat=q;q.chat=p;p.chatT=q.chatT=T;break}}
     }
-    if(dp<80&&!P.car&&P.hol&&!P.dead&&!(p.greetT>0)&&!(p.greetCd>0)&&!(p.chatT>0)&&p.flee<=0){p.greetT=2;p.greetCd=45+Math.random()*30;p.idle=1.6;p.a+=angDiff(p.a,Math.atan2(P.y-p.y,P.x-p.x))*.6}
+    if(p.kind==='civ'&&dp<80&&!P.car&&P.hol&&!P.dead&&!(p.greetT>0)&&!(p.greetCd>0)&&!(p.chatT>0)&&p.flee<=0){p.greetT=2;p.greetCd=45+Math.random()*30;p.idle=1.6;p.a+=angDiff(p.a,Math.atan2(P.y-p.y,P.x-p.x))*.6}
     if(!p.goal&&p.flee<=0&&!(p.idle>0)){p.shopCd=(p.shopCd===undefined?rnd(4,35):p.shopCd)-dt;
       if(p.shopCd<=0){p.shopCd=rnd(30,70);let bs=null,bd=420;for(const sh of SHOPS){if(sh.type==='home'||(sh.cust&&sh.cust.length>=4))continue;const d=Math.hypot(sh.x-p.x,sh.y-p.y);if(d<bd){bd=d;bs=sh}}if(bs&&Math.random()<.65)p.goal={x:bs.x,y:bs.y,shop:bs,t:18}}}
     if(p.flee>0){p.flee-=dt;const da=angDiff(p.a,p.fa);p.a+=clamp(da,-9*dt,9*dt);p.ta=p.a;p.cv+=(100-p.cv)*Math.min(1,dt*7);vx=Math.cos(p.a)*p.cv;vy=Math.sin(p.a)*p.cv;p.walk+=dt*p.cv*.1}
@@ -1742,7 +1790,7 @@ function updatePed(p,dt){
       const tv=p.spd*(ad>1?.2:ad>.45?.6:1);p.cv+=(tv-p.cv)*Math.min(1,dt*3.5);
       vx=Math.cos(p.a)*p.cv;vy=Math.sin(p.a)*p.cv;p.walk+=dt*p.cv*.1;
     }
-    if((p.kind==='gang'&&!p.hostile)||(p.kind==='clerk'&&!p.hostile)||(p.kind==='soldier'&&!p.hostile)){vx=vy=0;p.flee=0}
+    if((p.kind==='gang'&&!p.hostile&&!p.terr)||(p.kind==='clerk'&&!p.hostile)||(p.kind==='soldier'&&!p.hostile)){vx=vy=0;p.flee=0}
   }
   p.sp=Math.hypot(vx,vy);
   if(vx||vy){
@@ -3218,6 +3266,7 @@ function drawMinimap(){
   for(const c of cars)if(c.mode==='disp'&&c.ph!=='leave')blip(c.x,c.y,'#7dffb0',4);
   for(const p of peds)if(p.kind==='cop'&&!p.dead)blip(p.x,p.y,'#6ab0ff',2.5);
   for(const p of peds)if(p.kind==='soldier'&&p.hostile&&!p.dead)blip(p.x,p.y,'#ffa040',2.5);
+  for(const T of TERR){if(Math.hypot(T.x-cam.x,T.y-cam.y)<(mR-8)/s)blip(T.x,T.y,T.col,4.2);if(T.hot)for(const p of T.mem)if(!p.dead)blip(p.x,p.y,T.col,2.6)}
   g.restore();
   g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=3;g.beginPath();g.arc(x,y,mR,0,TAU);g.stroke();
   g.strokeStyle='#ff3fa4';g.lineWidth=1.5;g.beginPath();g.arc(x,y,mR+3,0,TAU);g.stroke();
@@ -3298,6 +3347,7 @@ function drawBigMap(){
   for(const c of cars)if((c.type==='boat'||c.type==='jetski')&&c.mode==='idle')dot(c.x,c.y,'#2ff0ff',3.5);
   if(!M)for(const v of GIV)if(v.cd<=0)dot(v.x,v.y,'#ffd23f',6);
   if(M)dot(M.x,M.y,'#ffe14d',8);
+  for(const T of TERR){dot(T.x,T.y,T.col,7);g.strokeStyle='#fff';g.lineWidth=1.5/s;g.beginPath();g.arc(T.x,T.y,9/s,0,TAU);g.stroke()}
   const f=Math.floor(gameT*5)&1;
   for(const c of cars)if(c.mode==='cop')dot(c.x,c.y,f?'#ff3a3a':'#3a6cff',5);
   for(const c of cars)if(c.mode==='disp'&&c.ph!=='leave')dot(c.x,c.y,'#7dffb0',5);
