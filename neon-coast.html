@@ -215,11 +215,17 @@ const solidTile=(tx,ty)=>{if(oob(tx,ty))return true;const t=tiles[ty*N+tx];retur
 const solidBoat=(tx,ty)=>{if(oob(tx,ty))return true;return tiles[ty*N+tx]!==TW};
 const solidFoot=(tx,ty)=>{if(oob(tx,ty))return true;const t=tiles[ty*N+tx];return t===TB||t===TF};
 let curAlt=0;
-const solidHeli=(tx,ty)=>{if(oob(tx,ty))return true;const i=ty*N+tx;if(tiles[i]!==TB)return false;const b=buildings[tileB[i]];return !b||b.H>curAlt-12};
+function topAt(tx,ty){if(oob(tx,ty))return 1e9;const i=ty*N+tx;if(tiles[i]!==TB)return 0;const b=buildings[tileB[i]];if(!b||b.H===undefined)return 1e9;
+  if(b.tier){const cx=(tx+.5)*TS,cy=(ty+.5)*TS,ix=b.w*.2,iz=b.h*.2;if(cx>b.x+ix&&cx<b.x+b.w-ix&&cy>b.y+iz&&cy<b.y+b.h-iz)return b.H}
+  return b.H1!==undefined?b.H1:b.H}
+const gzOf=(x,y)=>{const z=topAt(Math.floor(x/TS),Math.floor(y/TS));return z>5e8?0:z};
+function floorUnder(c){let m=0;for(const off of[-c.spec.l*.3,0,c.spec.l*.3])m=Math.max(m,gzOf(c.x+Math.cos(c.a)*off,c.y+Math.sin(c.a)*off));return m}
+const solidHeli=(tx,ty)=>topAt(tx,ty)>curAlt+6;
+const solidFootZ=(tx,ty)=>{if(oob(tx,ty))return true;const t=tiles[ty*N+tx];if(t===TF)return true;if(t!==TB)return false;return topAt(tx,ty)>curAlt+3};
 const solidPx=(x,y)=>solidTile(Math.floor(x/TS),Math.floor(y/TS));
 const blockPx=(x,y)=>{const tx=Math.floor(x/TS),ty=Math.floor(y/TS);if(oob(tx,ty))return true;const t=tiles[ty*N+tx];return t===TB||t===TF};
 function pushOut(o,r,mode){
-  let hn=null;const sf=mode===1?solidBoat:mode===2?solidFoot:mode===3?solidHeli:solidTile;
+  let hn=null;const sf=mode===1?solidBoat:mode===2?solidFoot:mode===3?solidHeli:mode===4?solidFootZ:solidTile;
   const x0=Math.floor((o.x-r)/TS),x1=Math.floor((o.x+r)/TS),y0=Math.floor((o.y-r)/TS),y1=Math.floor((o.y+r)/TS);
   for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){
     if(!sf(tx,ty))continue;
@@ -232,7 +238,7 @@ function pushOut(o,r,mode){
       o.x+=nx*push;o.y+=ny*push;hn={x:nx,y:ny};
     }
   }
-  if(mode!==1&&mode!==3&&treeGrid.size){
+  if(mode!==1&&mode!==3&&!(mode===4&&curAlt>20)&&treeGrid.size){
     for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){
       const L=treeGrid.get(ty*N+tx);if(!L)continue;
       for(const t of L){const dx=o.x-t.x,dy=o.y-t.y,rr=r+3.4,d2=dx*dx+dy*dy;if(d2<rr*rr){const d=Math.sqrt(d2)||.01,nx=dx/d,ny=dy/d;o.x+=nx*(rr-d);o.y+=ny*(rr-d);hn={x:nx,y:ny}}}
@@ -665,22 +671,25 @@ function damageCar(c,d){if(c.dead||d<=0)return;c.hp-=d*(c.spec.armor||1);if(c.hp
 function wreck(c){
   c.dead=true;c.hp=0;const wasP=P.car===c;c.mode='wreck';c.burnT=24;c.color='#2a2630';c.driver=false;
   explode(c.x,c.y,wasP?'p':'x');
-  if(wasP){P.car=null;P.x=c.x+Math.cos(c.a+1.57)*40;P.y=c.y+Math.sin(c.a+1.57)*40;pushOut(P,8,2)}
+  if(wasP){P.car=null;P.x=c.x+Math.cos(c.a+1.57)*40;P.y=c.y+Math.sin(c.a+1.57)*40;P.jz=c.spec.heli?c.alt:0;P.jv=0;P.chute=false;P.lx=P.x;P.ly=P.y;curAlt=P.jz;pushOut(P,8,4)}
   if(M&&M.tcar===c)failM('La voiture a été détruite');
   crime(1);
 }
 function exitCar(){
   const c=P.car;if(!c)return;
-  if(c.spec.heli&&c.alt>30){toast('Atterris d\'abord !',1400);return}
-  const ang=c.a-Math.PI/2;
-  P.x=c.x+Math.cos(ang)*(c.spec.w/2+14);P.y=c.y+Math.sin(ang)*(c.spec.w/2+14);
-  if(blockPx(P.x,P.y)){P.x=c.x-Math.cos(ang)*(c.spec.w/2+14);P.y=c.y-Math.sin(ang)*(c.spec.w/2+14)}
-  pushOut(P,8,2);
+  const ang=c.a-Math.PI/2,hv=!!c.spec.heli,az=hv?c.alt:0,air=hv&&c.alt-floorUnder(c)>30;
+  const dd=c.spec.w/2+14;let best=null;
+  for(const an of[ang,ang+Math.PI,ang+Math.PI/2,ang-Math.PI/2]){const x=c.x+Math.cos(an)*dd,y=c.y+Math.sin(an)*dd;
+    if(air||gzOf(x,y)>=az-3&&topAt(Math.floor(x/TS),Math.floor(y/TS))<=az+3){best={x,y};break}}
+  if(!best)best={x:c.x+Math.cos(ang)*dd,y:c.y+Math.sin(ang)*dd};
+  P.x=best.x;P.y=best.y;P.jz=az;P.jv=0;P.chute=false;P.lx=P.x;P.ly=P.y;
+  curAlt=P.jz;pushOut(P,8,4);
+  if(air){toast('DANS LE VIDE — PARACHUTE AUTO',1900);if(c.spec.plane){c.vx*=.9;c.vy*=.9}}
   c.mode='idle';c.boost=false;P.car=null;P.face=c.a;
 }
 function tryEnter(){
   let best=null,bd=80;
-  for(const c of cars){if(c.dead||c.mode==='player'||c.mode==='air')continue;const d=Math.hypot(c.x-P.x,c.y-P.y);if(d<bd){bd=d;best=c}}
+  for(const c of cars){if(c.dead||c.mode==='player'||c.mode==='air')continue;if(Math.abs((P.jz||0)-(c.alt||0))>45)continue;const d=Math.hypot(c.x-P.x,c.y-P.y);if(d<bd){bd=d;best=c}}
   if(!best)return;
   const c=best;
   if(c.driver){
@@ -1140,9 +1149,10 @@ function update(dt){
       case'cop':copUpdate(c,dt);carWalls(c);break;
       case'disp':dispUpdate(c,dt);carWalls(c);break;
       case'free':driveCar(c,dt,0,0,false);c.freeT-=dt;carWalls(c);if(c.freeT<=0||Math.hypot(c.vx,c.vy)<18)resumeAI(c);break;
-      case'idle':if(Math.abs(c.vx)+Math.abs(c.vy)>1.5){driveCar(c,dt,0,0,true);carWalls(c)}else{c.vx=c.vy=0}break;
+      case'idle':if(Math.abs(c.vx)+Math.abs(c.vy)>1.5){driveCar(c,dt,0,0,true);carWalls(c)}else{c.vx=c.vy=0}
+        if(c.spec.heli&&!c.dead){const fl=floorUnder(c);if(c.alt>fl+.5){c._fall=true;c.alt=Math.max(fl,c.alt-(c.spec.plane?170:75)*dt)}else if(c._fall){c._fall=false;if(c.spec.plane)damageCar(c,999)}}break;
       case'air':airUpdate(c,dt);break;
-      case'wreck':if(c.spec.heli)c.alt=Math.max(0,c.alt-140*dt);c.burnT-=dt;if(Math.random()<.6)fireP(c.x+rnd(-10,10),c.y+rnd(-6,6));if(Math.random()<.3)smoke(c.x,c.y,true);break;
+      case'wreck':if(c.spec.heli)c.alt=Math.max(floorUnder(c),c.alt-140*dt);c.burnT-=dt;if(Math.random()<.6)fireP(c.x+rnd(-10,10),c.y+rnd(-6,6));if(Math.random()<.3)smoke(c.x,c.y,true);break;
     }
     if(c.spec.boat&&!c.dead){const bs=Math.hypot(c.vx,c.vy);if(bs>30){c.foamT-=dt;if(c.foamT<=0){c.foamT=.05;const ca_=Math.cos(c.a),sa_=Math.sin(c.a),sx=c.x-ca_*c.spec.l*.5,sy=c.y-sa_*c.spec.l*.5,sp_=Math.min(1,bs/c.spec.top);
       parts.push({x:sx,y:sy,vx:0,vy:0,life:1.3,max:1.3,r:4+bs*.03,foam:true});
@@ -1155,7 +1165,7 @@ function update(dt){
   for(const c of cars){
     if(c.dead||(c.spec.heli&&c.alt>12)||c.spec.boat)continue;const sp=Math.hypot(c.vx,c.vy);if(sp<70)continue;
     const fx=Math.cos(c.a),fy=Math.sin(c.a);
-    const tgt=[];for(const p of peds)if(!p.dead)tgt.push(p);if(!P.car&&!P.dead)tgt.push(P);
+    const tgt=[];for(const p of peds)if(!p.dead)tgt.push(p);if(!P.car&&!P.dead&&(P.jz||0)<14)tgt.push(P);
     for(const p of tgt){
       const rx=p.x-c.x,ry=p.y-c.y;if(Math.abs(rx)>45||Math.abs(ry)>45)continue;
       const lx=rx*fx+ry*fy,ly=-rx*fy+ry*fx;
@@ -1412,7 +1422,7 @@ function buyWeapon(i){
   else{if(P.money<w.ammoPrice){toast('Pas assez d\'argent',1300);return}P.money-=w.ammoPrice;P.ammo[i]+=w.ammoBuy;sfxCash();toast('+'+w.ammoBuy+' munitions',1200)}
 }
 function buyArmor(){if(P.armor>=100){toast('Gilet déjà complet',1200);return}if(P.money<500){toast('Pas assez d\'argent',1300);return}P.money-=500;P.armor=100;sfxCash();toast('GILET PARE-BALLES',1500)}
-function nearShop(r){let b=null,bd=r;for(const sh of SHOPS){const d=Math.hypot(sh.x-P.x,sh.y-P.y);if(d<bd){bd=d;b=sh}}return b}
+function nearShop(r){if((P.jz||0)>15)return null;let b=null,bd=r;for(const sh of SHOPS){const d=Math.hypot(sh.x-P.x,sh.y-P.y);if(d<bd){bd=d;b=sh}}return b}
 function fireShell(c,own,ang){
   const a=ang===undefined?c.a:ang;
   bullets.push({x:c.x+Math.cos(a)*(c.spec.l*.5+18),y:c.y+Math.sin(a)*(c.spec.l*.5+18),vx:Math.cos(a)*(own==='p'?650:540),vy:Math.sin(a)*(own==='p'?650:540),life:1.7,own,dmg:35,expl:true});
@@ -1531,9 +1541,25 @@ function updatePlayer(dt){
   if(P.dead){P.deadT-=dt;if(P.deadT<=0)respawn();return}
   const inp=getInput();
   if(P.air===undefined)P.air=100;punchTick(dt);
-  if(jumpEdge){jumpEdge=false;if(!P.car&&!P.swim&&!(P.jz>0)&&!P.dead&&!shop){P.jv=215;P.jz=.01;P.crouch=false;P.cover=null;sfxJump()}}
-  if(covEdge){covEdge=false;if(!P.car&&!P.swim&&!(P.jz>0)&&!P.dead)toggleCover()}
-  if(P.jz>0){P.jv-=560*dt;P.jz+=P.jv*dt;if(P.jz<=0){P.jz=0;P.jv=0;landFx()}}
+  if(P.car){P.jz=0;P.jv=0;P.chute=false}
+  else{
+    if(P.lx!==undefined&&Math.hypot(P.x-P.lx,P.y-P.ly)>150){P.jz=gzOf(P.x,P.y);P.jv=0;P.chute=false}
+    P.lx=P.x;P.ly=P.y;
+    const gz0=gzOf(P.x,P.y);P.gz=gz0;
+    if(jumpEdge&&!P.swim&&!P.dead&&!P.chute&&(P.jz||0)-gz0>60){jumpEdge=false;P.chute=true;toast('PARACHUTE !',1200);if(P.jv>-60)P.jv=-60}
+  }
+  const gnd=(P.jz||0)<=(P.gz||0)+.5;
+  if(jumpEdge){jumpEdge=false;if(!P.car&&!P.swim&&gnd&&!P.dead&&!shop){P.jv=215;P.jz=(P.gz||0)+.01;P.crouch=false;P.cover=null;sfxJump()}}
+  if(covEdge){covEdge=false;if(!P.car&&!P.swim&&gnd&&!P.dead)toggleCover()}
+  if(!P.car){
+    const gz=P.gz||0;P.jz=P.jz||0;P.jv=P.jv||0;
+    if(P.jz>gz+.01||P.jv>0){
+      if(P.chute)P.jv+=(-82-P.jv)*Math.min(1,dt*2.6);else P.jv-=560*dt;
+      if(!P.chute&&P.jv<-250&&P.jz-gz>70&&!P.dead){P.chute=true;toast('PARACHUTE !',1300)}
+      P.jz+=P.jv*dt;
+      if(P.jz<=gz&&P.jv<=0){P.jz=gz;P.jv=0;P.chute=false;landFx()}
+    }else{P.jz=gz;P.jv=0;P.chute=false}
+  }
   if(P.car||P.swim||P.dead){P.crouch=false;P.cover=null}
   if(!P.swim||P.car||P.dead)P.dive=false;
   {const wd=wAt(P.x,P.y),dzMax=Math.max(0,Math.min(118,(wd>0?2+wd*8.5:30)-7));
@@ -1555,20 +1581,22 @@ function updatePlayer(dt){
     let thr=-inp.y;if(Math.abs(thr)<.12)thr=0;
     P.swim=false;
     if(s.plane){
-      const sp=Math.hypot(c.vx,c.vy),gr=c.alt<4;c.boost=false;
-      if(inp.fire&&sp>190)c.altT=Math.min(650,Math.max(c.altT,c.alt)+170*dt);
-      else if(inp.brake&&!gr)c.altT=Math.max(0,Math.min(c.altT,c.alt)-200*dt);
-      else if(!gr&&sp<150)c.altT=0;
+      const sp=Math.hypot(c.vx,c.vy),fl=floorUnder(c),gr=c.alt<fl+4;c.boost=false;
+      if(inp.fire&&sp>190)c.altT=Math.min(1400,Math.max(c.altT,c.alt)+170*dt);
+      else if(inp.brake&&!gr)c.altT=Math.max(fl,Math.min(c.altT,c.alt)-200*dt);
+      else if(!gr&&sp<150)c.altT=fl;
       else c.altT=c.alt;
-      c.alt=Math.max(0,c.alt+clamp(c.altT-c.alt,-110*dt,110*dt));
+      c.alt=Math.max(fl,c.alt+clamp(c.altT-c.alt,-110*dt,110*dt));
       if(gr&&inp.brake){const e=Math.exp(-2.4*dt);c.vx*=e;c.vy*=e}
       driveCar(c,dt,thr,steer,false);carWalls(c);
     }else if(s.heli){
       c.boost=false;
-      if(inp.fire)c.altT=Math.min(650,c.altT+240*dt);
-      if(inp.brake)c.altT=Math.max(0,c.altT-240*dt);
-      c.alt+=clamp(c.altT-c.alt,-130*dt,130*dt);
-      const gr=c.alt<10;
+      const fl=floorUnder(c);
+      if(inp.fire)c.altT=Math.min(1400,c.altT+240*dt);
+      if(inp.brake)c.altT=Math.max(fl,c.altT-240*dt);
+      c.altT=Math.max(c.altT,fl);
+      c.alt+=clamp(c.altT-c.alt,-130*dt,130*dt);c.alt=Math.max(c.alt,fl);
+      const gr=c.alt<fl+10;
       driveCar(c,dt,gr?0:thr,gr?0:steer,false);carWalls(c);
     }else if(s.tank){
       c.boost=false;c.cool-=dt;c.tur=c.a;
@@ -1590,10 +1618,11 @@ function updatePlayer(dt){
       if(!P.swim&&Math.abs(P.av)>.35&&fw0<=.12)P.anim+=dt*Math.abs(P.av)*2.3}
     const fwd=-inp.y;let spd=0;
     if(fwd>.85)spd=135;else if(fwd>.12)spd=80*Math.max(.55,fwd);else if(fwd<-.2)spd=-55;
+    if(P.chute&&!P.swim)spd=fwd>.12?95:(fwd<-.2?25:58);
     if(inCov){const sg=Math.abs(inp.x)<.15?0:inp.x;P.vx=P.cover.ny*sg*52;P.vy=-P.cover.nx*sg*52;P.face=P.a;if(sg)P.anim+=dt*Math.abs(sg)*40*.09}
     else{P.vx=Math.cos(P.a)*spd;P.vy=Math.sin(P.a)*spd;P.face=P.a;if(spd)P.anim+=dt*Math.abs(spd)*.09*(P.crouch?.6:1);if(P.crouch){P.vx*=.45;P.vy*=.45}}
     if(P.punchT>0){P.vx*=.3;P.vy*=.3}
-    {const ttx=Math.floor(P.x/TS),tty=Math.floor(P.y/TS);P.swim=!oob(ttx,tty)&&tiles[tty*N+ttx]===TW}
+    {const ttx=Math.floor(P.x/TS),tty=Math.floor(P.y/TS);P.swim=!oob(ttx,tty)&&tiles[tty*N+ttx]===TW&&!((P.jz||0)>2)}
     if(P.swim){
       {const fw=-inp.y,tg=fw>.85?(P.dive?100:122):fw>.12?64*Math.max(.6,fw):fw<-.2?-34:0;
        P.sv=(P.sv||0)+(tg-(P.sv||0))*Math.min(1,dt*(tg===0?1.5:2.3));if(P.hol===false&&0)P.sv=0;
@@ -1604,7 +1633,7 @@ function updatePlayer(dt){
     }
     if(!P.swim)P.sv=0;
     P.wasSwim=P.swim;
-    P.x+=P.vx*dt;P.y+=P.vy*dt;pushOut(P,7,2);pushOutProps(P,7,P.jz||0);
+    P.x+=P.vx*dt;P.y+=P.vy*dt;curAlt=P.jz||0;pushOut(P,7,4);pushOutProps(P,7,P.jz||0);
     P.shootT-=dt;
     if(inp.fire&&P.hol&&!(P.punchT>0)&&!shop&&!P.swim)startPunch(false);
     if(inp.fire&&P.shootT<=0&&!shop&&!P.hol&&!P.swim){
@@ -2168,7 +2197,7 @@ function buildStatic(){
     const H=bd.mil?bd.z:(down?bd.z*1.8:bd.z*1.15);bd.H=H;
     const col=[bd.col[0]/255,bd.col[1]/255,bd.col[2]/255],neon=hx(bd.neon),roofc=[col[0]*.7+.12,col[1]*.7+.12,col[2]*.7+.12];
     const x0=bd.x,z0=bd.y,x1=bd.x+bd.w,z1=bd.y+bd.h,u0=Math.floor(R()*8)/8;
-    const tiered=H>380&&R()<.6,H1=tiered?H*.72:H;
+    const tiered=H>380&&R()<.6,H1=tiered?H*.72:H;bd.tier=tiered;bd.H1=H1;
     walls(b,x0,z0,x1,z1,0,H1,col,u0,!!bd.mil);
     flat(b,x0,z0,x1-x0,z1-z0,H1,roofc);
     if(bd.home){
@@ -2679,6 +2708,13 @@ function pedMesh(p,isP){
   YO=(isP&&P.swim&&!P.dead)?-3.2-(P.dz||0)+Math.sin(gameT*3.1)*.5:(isP?(P.jz||0):0);
   if(YO&&(P.dz||0)<10)flat(T,P.x-10,P.y-10,20,20,-1.1,[1,1,1]);
   pedMesh0(p,isP);
+  if(isP&&P.chute&&!P.dead){
+    const x=P.x,z=P.y,a=P.a,cn=[1,.45,.1],cw=[.97,.97,.97],ca=Math.cos(a),sa=Math.sin(a);
+    box(D,x,66,z,24,2.2,12,a,cn,0);
+    for(const k of[-1,1])box(D,x-sa*k*24,66.4,z+ca*k*24,24,2.2,12,a,k>0?cw:cn,0);
+    box(D,x,69,z,16,1.6,8,a,cw,0);
+    for(const[lx,lz]of[[-18,-34],[18,-34],[-18,34],[18,34]])limb(D,[x,32,z],[x+lx*ca-lz*sa,64,z+lx*sa+lz*ca],.35,.35,[.9,.9,.9],[0,1,0],0);
+  }
   YO=0;
 }
 function pedMeshOld(p,isP){
@@ -2758,7 +2794,7 @@ function pedMesh0(p,isP){
   const ph=isP?P.anim:p.walk,t=gameT,seed=isP?1.7:p.walk*0.37;
   const pu=(isP&&P.punchT>0)?1-P.punchT/P.punchDur:-1,fight=isP&&P.fightT>0&&P.hol&&!deadNow;
   const ext=pu<0?0:(pu<.3?-(pu/.3)*.35:pu<.55?lerp(-.35,1,(pu-.3)/.25):lerp(1,0,(pu-.55)/.45));
-  const crouch=isP&&P.crouch&&!deadNow,air=isP&&P.jz>.5&&!deadNow;
+  const crouch=isP&&P.crouch&&!deadNow,air=isP&&(P.jz||0)-(P.gz||0)>.5&&!P.chute&&!deadNow;
   const psd=isP&&P.punchSide?-1:1,hook=isP&&P.punchN%3===0,stg=(!isP&&p.stag>0)?p.stag/.35:0;
   const avv=isP&&!deadNow?(P.av||0):0,k=Math.min(1,Math.max(sp/40,(isP&&!P.swim&&!P.car)?Math.min(.5,Math.abs(avv)*.2):0)),run=Math.max(0,Math.min(1,(sp-75)/45));
   const A=k*(.5+.42*run);
@@ -3164,12 +3200,12 @@ function glResize(){
 function render3D(){
   if(!GLOK)return;
   const sp=P.car?Math.hypot(P.car.vx,P.car.vy):0,head=cam.head,fx=Math.cos(head),fz=Math.sin(head);
-  const al=(P.car&&P.car.spec.heli)?P.car.alt:0;
-  const wantD=(P.car?125+sp*.14:80)+al*.12,hgt=(P.car?60+sp*.03:46)+al*.75;
+  const al=(P.car&&P.car.spec.heli)?P.car.alt:((P.car||P.swim)?0:(P.jz||0));
+  const onf=!P.car&&!P.swim&&al>1,wantD=(P.car?125+sp*.14:80)+al*(onf?.05:.12),hgt=(P.car?60+sp*.03:46)+(onf?0:al*.75);
   cam.dist=cam.dist?lerp(cam.dist,wantD,.08):wantD;
   let dd=cam.dist*(1-.3*Math.max(0,cam.pit)),ex=cam.x-fx*dd,ez=cam.y-fz*dd;
   for(let k=0;k<9&&al<80&&bldgAt(ex,ez);k++){dd*=.8;ex=cam.x-fx*dd;ez=cam.y-fz*dd}
-  const eye=[ex,Math.max(12,hgt*(dd/cam.dist*.4+.6)+cam.pit*105),ez],look=[cam.x+fx*70,(P.car?16:20)+al*.85,cam.y+fz*70];
+  const eye=[ex,Math.max(12,hgt*(dd/cam.dist*.4+.6)+cam.pit*105)+(onf?al:0),ez],look=[cam.x+fx*70,(P.car?16:20)+al*(onf?1:.85),cam.y+fz*70];
   const asp=W/H,fk=(cam.fovK=lerp(cam.fovK||0,(P.car||inside)?0:clamp((Math.hypot(P.vx,P.vy)-85)/50,0,1)*4,.06)),vf=((asp<1?80:68+Math.min(1,sp/450)*10)+fk)*Math.PI/180;MBl=inside?0:clamp((sp-240)/420,0,1)*.05+(P.car&&P.car.boost?.012:0);
   const V=lookAt(eye,look),Pm=persp(vf,asp,3,7000);VPm=mul(Pm,V.m);camR=[V.s[0],V.s[2]];
   const HH=inside?12.5:hour;
@@ -3452,6 +3488,7 @@ function drawHUD(){
     if(P.hol){txt('RANGÉE',btns.wpn.x,btns.wpn.y-6,9,'#fff','center',3);txt('✋',btns.wpn.x,btns.wpn.y+8,14,'#ffd27a','center',3)}else{const wp=WEAP[P.wi];txt(wp.court,btns.wpn.x,btns.wpn.y-6,9.5,'#fff','center',3);txt(P.wi===0?'∞':String(P.ammo[P.wi]),btns.wpn.x,btns.wpn.y+8,12,'#ffd27a','center',3)}
   }
   if(P.car&&P.car.spec.heli)txt('ALT '+Math.round(P.car.alt/10)+' m',16,H-215*sc+52,13,'#9ae8ff','left',3);
+  else if(!P.car&&(P.jz||0)>25)txt('ALT '+Math.round(P.jz/10)+' m'+(P.chute?'  PARACHUTE':''),16,H-215*sc+52,13,'#9ae8ff','left',3);
   if(ROB){const bw=Math.min(220,W*.5),bx=W/2-bw/2,by=H*.42;g.fillStyle='rgba(0,0,0,.6)';rr(bx,by,bw,12,6);g.fillStyle='#ff5a5a';rr(bx,by,bw*clamp(ROB.t/ROB.need,0,1),12,6);txt('BRAQUAGE…',W/2,by-14,16,'#fff','center',4)}
   if(redFlash>0){g.fillStyle=`rgba(255,20,60,${redFlash*.5})`;g.fillRect(0,0,W,H)}
   if(P.dead){
