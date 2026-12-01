@@ -422,21 +422,66 @@ function drawRafale(M){
   drawGear(M);
 }
 
+function drawWheel(M, r, w){
+  // Pneu noir (cylindre large)
+  cyl(M, r, w, 14, mkCol(0,0,12));
+  // Jante grise (cylindre plus petit, même centre)
+  cyl(M, r*0.55, w*0.6, 12, mkCol(0,0,65));
+  // Centre moyeu
+  cyl(M, r*0.18, w*0.65, 8, mkCol(0,0,80));
+  // Rayons (3 boites plates en croix)
+  for(let i=0;i<3;i++){
+    const a=i*Math.PI/3;
+    const rx=Math.cos(a)*r*0.38, ry=Math.sin(a)*r*0.38;
+    box(mMul(M,mT(rx,ry,0)), r*0.08, r*0.75, w*0.5, mkCol(0,0,75));
+  }
+}
+
 function drawGear(M){
   const gH = pc.gearH;
-  // animated: extends based on altitude and gearDown flag
-  const gFrac = gearDown ? 1 : Math.max(0, 1-(py-10)/6);
+  // Le train sort automatiquement sous 50m d'altitude, ou si gearDown activé
+  const autoOut = py < 50;
+  const gFrac = (gearDown || autoOut) ? 1 : Math.max(0, 1-(py-50)/20);
   if(gFrac < 0.01) return;
-  const gy = -1-gH*gFrac;
-  // Nose gear
-  box(mMul(M,mT(0,gy+gH/2*gFrac,5.5)),0.5,gH*gFrac,0.5,mkCol(0,0,55));
-  cyl(mMul(M,mT(0,gy-0.3,5.5)),0.9,0.6,10,mkCol(0,0,20));
-  // Main gear L
-  box(mMul(M,mT(-2,gy+gH/2*gFrac,0)),0.5,gH*gFrac,0.5,mkCol(0,0,55));
-  cyl(mMul(M,mT(-2,gy-0.3,0)),1.0,0.7,10,mkCol(0,0,20));
-  // Main gear R
-  box(mMul(M,mT(2,gy+gH/2*gFrac,0)),0.5,gH*gFrac,0.5,mkCol(0,0,55));
-  cyl(mMul(M,mT(2,gy-0.3,0)),1.0,0.7,10,mkCol(0,0,20));
+
+  const isRafale = chosenPlane==='rafale';
+  const isCessna = chosenPlane==='cessna';
+
+  // Tailles des roues — bien visibles
+  const noseR = isCessna ? 0.9  : isRafale ? 0.8  : 1.1;
+  const mainR = isCessna ? 1.0  : isRafale ? 0.95 : 1.3;
+  const noseW = isCessna ? 0.7  : isRafale ? 0.8  : 1.0;
+  const mainW = isCessna ? 0.8  : isRafale ? 0.9  : 1.2;
+  const noseX = isCessna ? 4.5  : isRafale ? 6.5  : 5.5;
+  const mainXoff = isCessna ? 1.6 : isRafale ? 1.9 : 2.5;
+  const strutH = gH * gFrac;
+  const strutY = -1 - strutH * 0.5; // centre de la jambe
+
+  // ── Roue avant (nez) ────────────────────────────────────────
+  // Jambe
+  box(mMul(M, mT(0, strutY, noseX)), 0.4, strutH, 0.4, mkCol(0,0,62));
+  // Fourche (en bas de la jambe)
+  box(mMul(M, mT(-0.6, -1-strutH+0.3, noseX)), 0.25, 0.9, 0.3, mkCol(0,0,55));
+  box(mMul(M, mT( 0.6, -1-strutH+0.3, noseX)), 0.25, 0.9, 0.3, mkCol(0,0,55));
+  // Roue nez — axe sur X donc rotation RZ(PI/2)
+  const noseWheelY = -1 - strutH - noseR * 0.5;
+  drawWheel(mMul(M, mMul(mT(0, noseWheelY, noseX), mRZ(Math.PI/2))), noseR, noseW);
+
+  // ── Roues principales (gauche & droite) ──────────────────────
+  // Jambes
+  box(mMul(M, mT(-mainXoff, strutY, 0)), 0.45, strutH, 0.45, mkCol(0,0,62));
+  box(mMul(M, mT( mainXoff, strutY, 0)), 0.45, strutH, 0.45, mkCol(0,0,62));
+  // Fourches
+  box(mMul(M, mT(-mainXoff-0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
+  box(mMul(M, mT(-mainXoff+0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
+  box(mMul(M, mT( mainXoff-0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
+  box(mMul(M, mT( mainXoff+0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
+  // Essieu
+  box(mMul(M, mT(0, -1-strutH-mainR*0.5, 0)), mainXoff*2+mainW+0.4, 0.35, 0.35, mkCol(0,0,55));
+  // Roues
+  const mainWheelY = -1 - strutH - mainR * 0.5;
+  drawWheel(mMul(M, mMul(mT(-mainXoff, mainWheelY, 0), mRZ(Math.PI/2))), mainR, mainW);
+  drawWheel(mMul(M, mMul(mT( mainXoff, mainWheelY, 0), mRZ(Math.PI/2))), mainR, mainW);
 }
 
 // ─── TERRAIN & AIRPORTS ─────────────────────────────────────────
@@ -747,16 +792,15 @@ function drawHUD(){
   hx.fillStyle='#0007'; hx.fillRect(ilsX-70,ilsY-30,140,60);
   hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(ilsX-70,ilsY-30,140,60);
   // Localizer (horizontal deviation)
-  const locErr=calcLocalizerErr();
+  const locErrILS=calcLocalizerErr();
+  const gsErrILS=calcGSErr();
   hx.strokeStyle='#4af'; hx.lineWidth=1;
   hx.beginPath(); hx.moveTo(ilsX-50,ilsY); hx.lineTo(ilsX+50,ilsY); hx.stroke();
   hx.beginPath(); hx.moveTo(ilsX,ilsY-20); hx.lineTo(ilsX,ilsY+20); hx.stroke();
   hx.fillStyle='#ff0';
-  hx.beginPath(); hx.arc(ilsX+Math.max(-40,Math.min(40,locErr*20)),ilsY,6,0,Math.PI*2); hx.fill();
-  // GS (vertical deviation)
-  const gsErr=calcGSErr();
+  hx.beginPath(); hx.arc(ilsX+Math.max(-40,Math.min(40,locErrILS*20)),ilsY,6,0,Math.PI*2); hx.fill();
   hx.fillStyle='#f80';
-  hx.beginPath(); hx.arc(ilsX+58,ilsY+Math.max(-20,Math.min(20,-gsErr*10)),5,0,Math.PI*2); hx.fill();
+  hx.beginPath(); hx.arc(ilsX+58,ilsY+Math.max(-20,Math.min(20,-gsErrILS*10)),5,0,Math.PI*2); hx.fill();
   hx.fillStyle='#9cf'; hx.font='10px Arial'; hx.textAlign='center';
   hx.fillText('ILS',ilsX,ilsY+40);
 
@@ -814,14 +858,146 @@ function drawHUD(){
   hx.fillStyle='#fff'; hx.font='10px Arial'; hx.textAlign='center';
   hx.fillText('POUSSE '+Math.round(throttle*100)+'%',tbX+tbW/2,tbY+13);
 
-  // ── Distance & approach ──────────────────────────────────────
-  const distKm=(dist*.5).toFixed(1);
-  hx.fillStyle='#9cf'; hx.font='12px Arial'; hx.textAlign='left';
-  hx.fillText('DEST: '+ap.name+' — '+distKm+' km',10,25);
+  // ── Calculs d'approche ───────────────────────────────────────
+  const distKm=(dist*0.5).toFixed(1);
+  const approachSpd = Math.round(pc.stallSpd*6*1.3); // Vref
+  const gsErr=calcGSErr();
+  const locErr=calcLocalizerErr();
+  const trainOut=(gearDown||(py<50));
+  const vrefOk = kph >= approachSpd-20 && kph <= approachSpd+40;
+  const onApproach = dist < 300;
 
-  // ── Flaps ────────────────────────────────────────────────────
-  hx.fillStyle='#9cf'; hx.font='11px Arial'; hx.textAlign='left';
-  hx.fillText('FLAPS: '+Math.round(flaps*40)+'°',10,42);
+  // ── TOP BAR ──────────────────────────────────────────────────
+  hx.fillStyle='#000a'; hx.fillRect(0,0,W,58);
+  // Destination + distance
+  hx.font='bold 13px Arial'; hx.textAlign='left'; hx.fillStyle='#7cf';
+  hx.fillText('✈ '+ap.name,12,18);
+  hx.fillStyle='#fff'; hx.font='12px Arial';
+  hx.fillText(distKm+' km',12,34);
+  // Vref
+  hx.fillStyle=vrefOk?'#4f4':'#fa0';
+  hx.font='bold 11px Arial';
+  hx.fillText('Vref '+approachSpd+' km/h',12,50);
+  // Volets
+  hx.textAlign='right'; hx.fillStyle='#9cf'; hx.font='11px Arial';
+  hx.fillText('VOLETS '+Math.round(flaps*40)+'°',W-12,18);
+  // Train
+  hx.fillStyle=trainOut?'#4f4':'#fa0';
+  hx.font='bold 11px Arial';
+  hx.fillText(trainOut?'▼ TRAIN SORTI':'▲ TRAIN RENTRÉ',W-12,34);
+  // Phase de vol
+  const phase = py>500?'En route':py>150?'Descente':py>50?'Approche finale':'Très bas';
+  hx.fillStyle='#9cf'; hx.font='10px Arial';
+  hx.fillText(phase,W-12,50);
+
+  // ── BOUSSOLE GUIDAGE (si loin de la piste) ───────────────────
+  if(dist>30){
+    const toApX=ap.wx-px, toApZ=ap.wz-pz;
+    const toApAngle=Math.atan2(toApX,toApZ);
+    const relAngle=toApAngle-yaw;
+    // Cadran de direction centré
+    const gx=W/2, gy=200, gr=38;
+    hx.fillStyle='#0008'; hx.beginPath(); hx.arc(gx,gy,gr+4,0,Math.PI*2); hx.fill();
+    hx.strokeStyle='#4af'; hx.lineWidth=1.5;
+    hx.beginPath(); hx.arc(gx,gy,gr,0,Math.PI*2); hx.stroke();
+    // Flèche vers la piste
+    hx.save(); hx.translate(gx,gy); hx.rotate(relAngle);
+    hx.fillStyle='#ff0';
+    hx.beginPath();
+    hx.moveTo(0,-gr+5); hx.lineTo(9,gr*0.3); hx.lineTo(3,gr*0.1);
+    hx.lineTo(3,gr-5);  hx.lineTo(-3,gr-5); hx.lineTo(-3,gr*0.1);
+    hx.lineTo(-9,gr*0.3); hx.closePath();
+    hx.fill();
+    hx.strokeStyle='#a80'; hx.lineWidth=1; hx.stroke();
+    hx.restore();
+    // Label
+    hx.fillStyle='#ff0'; hx.font='bold 10px Arial'; hx.textAlign='center';
+    hx.fillText('PISTE',gx,gy+gr+14);
+    // Déviation latérale si en approche
+    if(onApproach){
+      const devPx=Math.max(-30,Math.min(30,-locErr*1.8));
+      hx.fillStyle=Math.abs(locErr)<5?'#4f4':'#fa0';
+      hx.font='11px Arial';
+      hx.fillText(locErr>5?'◄ Virez gauche':locErr<-5?'Virez droite ►':'Aligné ✓',gx,gy-gr-6);
+    }
+  }
+
+  // ── BARRE ILS AMÉLIORÉE (en approche proche) ─────────────────
+  if(onApproach){
+    const ilsX=W/2, ilsY=H-75;
+    // Fond
+    hx.fillStyle='#000a'; hx.fillRect(ilsX-80,ilsY-38,160,76);
+    hx.strokeStyle='#4af'; hx.lineWidth=1.5; hx.strokeRect(ilsX-80,ilsY-38,160,76);
+    hx.fillStyle='#9cf'; hx.font='bold 10px Arial'; hx.textAlign='center';
+    hx.fillText('ILS',ilsX,ilsY-24);
+    // Axes
+    hx.strokeStyle='#4af5'; hx.lineWidth=1;
+    hx.beginPath(); hx.moveTo(ilsX-55,ilsY); hx.lineTo(ilsX+55,ilsY); hx.stroke();
+    hx.beginPath(); hx.moveTo(ilsX,ilsY-26); hx.lineTo(ilsX,ilsY+26); hx.stroke();
+    // Points de référence (diamonds)
+    for(let d of[-2,-1,1,2]){
+      hx.strokeStyle='#4af8'; hx.lineWidth=1;
+      hx.beginPath(); hx.arc(ilsX+d*22,ilsY,3,0,Math.PI*2); hx.stroke();
+      hx.beginPath(); hx.arc(ilsX+65,ilsY+d*11,3,0,Math.PI*2); hx.stroke();
+    }
+    // Curseur localizer (horizontal) — jaune
+    const lxCur=Math.max(-52,Math.min(52,-locErr*2.2));
+    hx.fillStyle=Math.abs(locErr)<3?'#4f4':'#ff0';
+    hx.beginPath(); hx.arc(ilsX+lxCur,ilsY,7,0,Math.PI*2); hx.fill();
+    hx.strokeStyle='#000'; hx.lineWidth=1; hx.stroke();
+    // Curseur glide slope (vertical) — orange
+    const gsCur=Math.max(-24,Math.min(24,gsErr*2.0));
+    hx.fillStyle=Math.abs(gsErr)<2?'#4f4':'#f80';
+    hx.beginPath(); hx.arc(ilsX+65,ilsY+gsCur,6,0,Math.PI*2); hx.fill();
+    hx.strokeStyle='#000'; hx.lineWidth=1; hx.stroke();
+    // Texte déviation
+    hx.fillStyle='#9cf'; hx.font='9px Arial'; hx.textAlign='center';
+    hx.fillText('LOC: '+(locErr>0?'+':'')+locErr.toFixed(1),ilsX,ilsY+40);
+    hx.fillText('GS: '+(gsErr>0?'+':'')+gsErr.toFixed(0)+'m',ilsX+65,ilsY+40);
+  }
+
+  // ── ALERTES PRIORITAIRES ─────────────────────────────────────
+  const warnings=[];
+  if(!trainOut && py<80)         warnings.push({t:'⚙ SORTEZ LE TRAIN !',   c:'#f33',blink:true});
+  if(kph<approachSpd-25&&py>8)   warnings.push({t:'⚠ TROP LENT — GAZ !',   c:'#f33',blink:true});
+  if(vs<-700)                    warnings.push({t:'⚠ DESCENTE CRITIQUE',    c:'#f33',blink:true});
+  else if(vs<-400&&py<100)       warnings.push({t:'▼ Réduire la descente',  c:'#f80',blink:false});
+  if(gsErr<-10&&dist<200)        warnings.push({t:'▼ TROP BAS — GAZ !',     c:'#f80',blink:true});
+  if(gsErr>12&&dist<200)         warnings.push({t:'▲ Trop haut, moins de gaz',c:'#fa0',blink:false});
+  if(Math.abs(locErr)>18&&dist<120)warnings.push({t:'◄► Recalibrez la trajectoire',c:'#fa0',blink:false});
+
+  const now2=performance.now();
+  for(let i=0;i<Math.min(2,warnings.length);i++){
+    const w=warnings[i];
+    if(w.blink&&Math.floor(now2/400)%2===0) continue; // clignotement
+    hx.fillStyle=w.c+'d0';
+    hx.fillRect(W/2-130,H/2-55+i*34,260,30);
+    hx.strokeStyle=w.c; hx.lineWidth=1.5;
+    hx.strokeRect(W/2-130,H/2-55+i*34,260,30);
+    hx.fillStyle='#fff'; hx.font='bold 13px Arial'; hx.textAlign='center';
+    hx.fillText(w.t, W/2, H/2-35+i*34);
+  }
+
+  // ── GUIDE D'APPROCHE TEXTUEL (en haut à droite, si proche) ───
+  if(onApproach && py>8){
+    const lines=[];
+    if(!vrefOk) lines.push(kph<approachSpd?'↑ Augmentez les gaz':'↓ Réduisez les gaz');
+    if(gsErr>5) lines.push('↓ Descendez davantage');
+    else if(gsErr<-5) lines.push('↑ Remontez, trop bas');
+    else lines.push('✓ Pente correcte (3°)');
+    if(Math.abs(locErr)<4) lines.push('✓ Bien aligné');
+    else lines.push(locErr>0?'← Virez à gauche':'→ Virez à droite');
+    // Fond
+    const gw=170, gh=lines.length*18+10;
+    hx.fillStyle='#000a'; hx.fillRect(W-gw-5,58,gw,gh);
+    hx.strokeStyle='#4af5'; hx.lineWidth=1; hx.strokeRect(W-gw-5,58,gw,gh);
+    hx.font='11px Arial'; hx.textAlign='right';
+    for(let i=0;i<lines.length;i++){
+      const ok=lines[i].startsWith('✓');
+      hx.fillStyle=ok?'#4f4':'#ff0';
+      hx.fillText(lines[i],W-10,76+i*18);
+    }
+  }
 }
 
 function calcLocalizerErr(){
@@ -875,6 +1051,7 @@ function setupTouchControls(){
   const flapsUp=makeBtn('FLAPS+','flapsUp','right:90px;bottom:140px;width:80px;height:50px;font-size:.8em;');
   const flapsDn=makeBtn('FLAPS-','flapsDn','right:90px;bottom:80px;width:80px;height:50px;font-size:.8em;');
   const pauseBtn=makeBtn('⏸','pause','left:10px;top:60px;width:50px;height:40px;font-size:.9em;');
+  const exitBtn=makeBtn('✕','exit','left:10px;top:10px;width:50px;height:42px;font-size:1.1em;border-color:#f66;');
 
   // Joystick base
   const joyBase=document.createElement('div');
@@ -886,7 +1063,7 @@ function setupTouchControls(){
     border-radius:50%;top:35px;left:35px;transition:transform .05s;`;
   joyBase.appendChild(joyKnob);
 
-  tcDiv.append(joyBase,thrUp,thrDn,thrDnB,gearBtn,flapsUp,flapsDn,pauseBtn);
+  tcDiv.append(joyBase,thrUp,thrDn,thrDnB,gearBtn,flapsUp,flapsDn,pauseBtn,exitBtn);
   document.body.appendChild(tcDiv);
 
   // Touch events
@@ -904,6 +1081,7 @@ function setupTouchControls(){
   addTouch(flapsUp,()=>{ flaps=Math.min(1,flaps+0.25); },null);
   addTouch(flapsDn,()=>{ flaps=Math.max(0,flaps-0.25); },null);
   addTouch(pauseBtn,()=>{ gameState=gameState==='paused'?'flying':'paused'; },null);
+  addTouch(exitBtn,()=>{ backToMenu(); },null);
 
   // Joystick
   joyBase.addEventListener('touchstart',e=>{
@@ -984,33 +1162,49 @@ function update(dt){
   pitch=Math.max(-0.6,Math.min(0.6,pitch));
   roll=Math.max(-1.4,Math.min(1.4,roll));
 
-  // Auto-level roll slowly
-  roll*=0.98;
+  // Auto-level roll (stability augmentation)
+  roll*=Math.pow(0.92, dt*60);
 
-  // Yaw from roll (bank turn)
-  yaw+=roll*dt*0.4;
+  // Yaw from roll (coordinated turn)
+  yaw+=roll*dt*0.45;
 
-  // Direction vector
+  // Pitch tends back toward 0 slightly (stability)
+  pitch*=Math.pow(0.995, dt*60);
+
+  // Direction vector (forward axis of aircraft)
   const fwdX=Math.sin(yaw)*Math.cos(pitch);
   const fwdY=Math.sin(-pitch);
   const fwdZ=Math.cos(yaw)*Math.cos(pitch);
 
-  // Lift
-  const aoa=pitch; // angle of attack approx
-  const liftCoef=Math.max(0,Math.min(2.0, 0.9+aoa*3+flaps*0.6));
+  // Angle of attack = pitch + climb angle of velocity
+  const velSpd=Math.sqrt(vx*vx+vy*vy+vz*vz)||0.001;
+  const velPitch=Math.asin(Math.max(-1,Math.min(1,vy/velSpd)));
+  const aoa=pitch-velPitch; // true AoA
+
+  // Lift coefficient: more realistic curve, flaps add low-speed lift
+  const liftCoef=Math.max(0, Math.min(2.2,
+    0.85 + aoa*3.5 + flaps*0.8 - Math.max(0,aoa-0.4)*5
+  ));
   const lift=spd*spd*liftCoef*pc.liftK * Math.cos(roll);
 
-  // Drag
-  const drag=spd*spd*pc.dragK*(1+flaps*1.5+gearDown*0.5);
+  // Drag (induced drag increases with AoA, parasite drag with speed)
+  const inducedDrag=liftCoef*liftCoef*0.00015;
+  const parasite=spd*spd*pc.dragK*(1+flaps*1.2+(gearDown?0.4:0));
+  const drag=parasite+inducedDrag*spd*spd;
 
   // Thrust
   const thrust=throttle*pc.maxThrust;
 
-  // Accel along fwd
+  // Net accel along forward axis
   const fwdAccel=(thrust-drag)*18;
   vx+=fwdX*fwdAccel*dt;
   vy+=fwdY*fwdAccel*dt;
   vz+=fwdZ*fwdAccel*dt;
+
+  // Velocity steers toward aircraft axis (wing generates side force)
+  const sideSlip=0.6*dt;
+  vx+=(fwdX*spd-vx)*sideSlip;
+  vz+=(fwdZ*spd-vz)*sideSlip;
 
   // Gravity + lift
   const grav=4.0;
@@ -1054,14 +1248,16 @@ function update(dt){
   px+=vx*dt; py+=vy*dt; pz+=vz*dt;
   py=Math.max(0,py);
 
-  // Camera: follow behind and above
-  const camDist=50, camHeight=18;
+  // Camera: closer and lower near ground so wheels are visible
+  const nearGround = py < 30;
+  const camDist = nearGround ? 32 : 50;
+  const camHeight = nearGround ? Math.max(6, py+6) : 18;
   const tCamX=px-bx*camDist; const tCamY=py+camHeight; const tCamZ=pz-bz*camDist;
   camX+=(tCamX-camX)*5*dt;
   camY+=(tCamY-camY)*4*dt;
   camZ+=(tCamZ-camZ)*5*dt;
   tarX+=(px-tarX)*8*dt;
-  tarY+=((py-3)-tarY)*6*dt;
+  tarY+=((py-2)-tarY)*6*dt;
   tarZ+=(pz-tarZ)*8*dt;
 
   // Auto-crash: too far from airport
@@ -1127,6 +1323,8 @@ function selectPlane(id){
 }
 function startGame(airportIdx){
   chosenAirport=airportIdx;
+  document.getElementById('menu').style.display='none';
+  document.getElementById('planeSelect').style.display='none';
   document.getElementById('airportSelect').style.display='none';
   document.getElementById('result').style.display='none';
   gameState='flying';
