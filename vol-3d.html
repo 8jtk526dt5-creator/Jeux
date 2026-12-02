@@ -1027,85 +1027,160 @@ let joystickActive=false;
 let joyX=0,joyY=0,joyStartX=0,joyStartY=0;
 
 function setupTouchControls(){
-  // Build on-screen controls overlay
   let tcDiv=document.getElementById('tc');
   if(tcDiv) tcDiv.remove();
   tcDiv=document.createElement('div');
   tcDiv.id='tc';
   tcDiv.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:50;';
 
-  // Throttle up button
-  const makeBtn=(label,id,style)=>{
+  const W=window.innerWidth, H=window.innerHeight;
+
+  // ── Boutons fixes (haut de l'écran, ne gênent pas le vol) ──
+  const mkBtn=(txt,id,extra)=>{
     const b=document.createElement('div');
-    b.id='tb_'+id;
-    b.textContent=label;
-    b.style.cssText=`position:fixed;background:#0059;border:2px solid #4af;border-radius:12px;
-      color:#fff;font-weight:700;font-size:1.1em;text-align:center;user-select:none;
-      pointer-events:all;display:flex;align-items:center;justify-content:center;${style}`;
+    b.id='tb_'+id; b.textContent=txt;
+    b.style.cssText=`position:fixed;background:#002a44cc;border:1.5px solid #4af;border-radius:10px;
+      color:#fff;font-weight:700;font-size:.85em;text-align:center;user-select:none;
+      -webkit-user-select:none;touch-action:none;
+      pointer-events:all;display:flex;align-items:center;justify-content:center;${extra}`;
     return b;
   };
-  const thrUp=makeBtn('▲','thrUp','right:10px;bottom:200px;width:70px;height:60px;');
-  const thrDn=makeBtn('▼','thrDn','right:10px;bottom:130px;width:70px;height:60px;');
-  const thrDnB=makeBtn('ENGINE OFF','thrOff','right:10px;bottom:60px;width:70px;height:60px;font-size:.7em;');
-  const gearBtn=makeBtn('⚙ TRAIN','gear','right:90px;bottom:200px;width:80px;height:50px;font-size:.85em;');
-  const flapsUp=makeBtn('FLAPS+','flapsUp','right:90px;bottom:140px;width:80px;height:50px;font-size:.8em;');
-  const flapsDn=makeBtn('FLAPS-','flapsDn','right:90px;bottom:80px;width:80px;height:50px;font-size:.8em;');
-  const pauseBtn=makeBtn('⏸','pause','left:10px;top:60px;width:50px;height:40px;font-size:.9em;');
-  const exitBtn=makeBtn('✕','exit','left:10px;top:10px;width:50px;height:42px;font-size:1.1em;border-color:#f66;');
+  const exitBtn = mkBtn('✕',   'exit', 'left:8px;top:8px;width:44px;height:40px;font-size:1.2em;border-color:#f66;');
+  const gearBtn = mkBtn('TRAIN','gear', 'left:60px;top:8px;width:70px;height:40px;font-size:.8em;');
+  const flapsUp = mkBtn('FL+',  'fu',   'left:138px;top:8px;width:52px;height:40px;');
+  const flapsDn = mkBtn('FL-',  'fd',   'left:198px;top:8px;width:52px;height:40px;');
 
-  // Joystick base
+  // ── Zone gauche : joystick flottant (touche n'importe où) ──
+  // Zone invisible qui couvre toute la moitié gauche (sauf top 60px pour les boutons)
+  const joyZone=document.createElement('div');
+  joyZone.id='joyZone';
+  joyZone.style.cssText=`position:fixed;left:0;top:60px;width:${Math.round(W*0.55)}px;
+    bottom:0;pointer-events:all;touch-action:none;`;
+
+  // Cercle visuel flottant (apparaît là où on touche)
   const joyBase=document.createElement('div');
-  joyBase.style.cssText=`position:fixed;left:20px;bottom:40px;width:120px;height:120px;
-    background:#0004;border:2px solid #4af5;border-radius:50%;pointer-events:all;`;
-  const joyKnob=document.createElement('div');
-  joyKnob.id='joyKnob';
-  joyKnob.style.cssText=`position:absolute;width:50px;height:50px;background:#4af8;
-    border-radius:50%;top:35px;left:35px;transition:transform .05s;`;
-  joyBase.appendChild(joyKnob);
+  joyBase.id='joyBase';
+  joyBase.style.cssText=`position:fixed;width:160px;height:160px;border-radius:50%;
+    background:rgba(0,120,255,0.1);border:2px solid rgba(100,180,255,0.5);
+    pointer-events:none;display:none;margin-left:-80px;margin-top:-80px;`;
+  const joyDot=document.createElement('div');
+  joyDot.id='joyDot';
+  joyDot.style.cssText=`position:absolute;width:60px;height:60px;border-radius:50%;
+    background:rgba(100,200,255,0.6);border:2px solid #4af;
+    left:50px;top:50px;pointer-events:none;`;
+  joyBase.appendChild(joyDot);
 
-  tcDiv.append(joyBase,thrUp,thrDn,thrDnB,gearBtn,flapsUp,flapsDn,pauseBtn,exitBtn);
+  // ── Slider de gaz côté droit ──────────────────────────────────
+  const thrH=Math.round(H*0.5), thrW=56;
+  const thrTrack=document.createElement('div');
+  thrTrack.id='thrTrack';
+  thrTrack.style.cssText=`position:fixed;right:8px;bottom:${Math.round(H*0.06)}px;
+    width:${thrW}px;height:${thrH}px;background:rgba(0,20,40,0.6);
+    border:1.5px solid #4af;border-radius:${thrW/2}px;pointer-events:all;touch-action:none;`;
+  const thrFill=document.createElement('div');
+  thrFill.id='thrFill';
+  thrFill.style.cssText=`position:absolute;bottom:0;left:0;width:100%;
+    background:linear-gradient(0deg,#0f8,#fa0);border-radius:${thrW/2}px;`;
+  const thrKnob=document.createElement('div');
+  thrKnob.id='thrKnob';
+  thrKnob.style.cssText=`position:absolute;left:4px;width:${thrW-8}px;height:${thrW-8}px;
+    background:rgba(255,255,255,0.25);border:2px solid #fff;border-radius:50%;pointer-events:none;`;
+  const thrLbl=document.createElement('div');
+  thrLbl.style.cssText='position:absolute;bottom:-22px;width:100%;text-align:center;color:#9cf;font-size:10px;font-weight:700;';
+  thrLbl.textContent='GAZ';
+  thrTrack.append(thrFill,thrKnob,thrLbl);
+
+  function updateThrUI(){
+    const pct=Math.max(0,Math.min(1,throttle));
+    const tF=document.getElementById('thrFill');
+    const tK=document.getElementById('thrKnob');
+    if(tF) tF.style.height=(pct*100)+'%';
+    if(tK) tK.style.bottom=Math.round(pct*(thrH-thrW+8))+'px';
+  }
+  updateThrUI();
+
+  tcDiv.append(joyZone,joyBase,thrTrack,exitBtn,gearBtn,flapsUp,flapsDn);
   document.body.appendChild(tcDiv);
 
-  // Touch events
-  const setKey=(id,k,v)=>{ keys[k]=v; };
-  const addTouch=(el,downFn,upFn)=>{
-    el.addEventListener('touchstart',e=>{ e.preventDefault(); downFn(); },{passive:false});
-    el.addEventListener('touchend',e=>{ e.preventDefault(); if(upFn)upFn(); },{passive:false});
-    el.addEventListener('mousedown',downFn);
-    el.addEventListener('mouseup',()=>{ if(upFn)upFn(); });
-  };
-  addTouch(thrUp,()=>keys['KeyW']=true,()=>keys['KeyW']=false);
-  addTouch(thrDn,()=>keys['KeyS']=true,()=>keys['KeyS']=false);
-  addTouch(thrDnB,()=>{ throttle=0; },null);
-  addTouch(gearBtn,()=>{ gearDown=!gearDown; },null);
-  addTouch(flapsUp,()=>{ flaps=Math.min(1,flaps+0.25); },null);
-  addTouch(flapsDn,()=>{ flaps=Math.max(0,flaps-0.25); },null);
-  addTouch(pauseBtn,()=>{ gameState=gameState==='paused'?'flying':'paused'; },null);
-  addTouch(exitBtn,()=>{ backToMenu(); },null);
+  // ── Joystick : touche n'importe où dans la zone gauche ───────
+  let joyTouchId=null, joyOriX=0, joyOriY=0;
+  const JOY_RADIUS=80; // rayon max en pixels pour saturation
 
-  // Joystick
-  joyBase.addEventListener('touchstart',e=>{
+  joyZone.addEventListener('touchstart',e=>{
     e.preventDefault();
-    joystickActive=true;
-    const t=e.touches[0];
-    const r=joyBase.getBoundingClientRect();
-    joyStartX=r.left+r.width/2; joyStartY=r.top+r.height/2;
-    joyX=0; joyY=0;
+    if(joyTouchId!==null) return; // un seul doigt
+    const t=e.changedTouches[0];
+    joyTouchId=t.identifier;
+    joyOriX=t.clientX; joyOriY=t.clientY;
+    joystickActive=true; joyX=0; joyY=0;
+    const b=document.getElementById('joyBase');
+    if(b){ b.style.left=t.clientX+'px'; b.style.top=t.clientY+'px'; b.style.display='block'; }
+    const d=document.getElementById('joyDot');
+    if(d){ d.style.left='50px'; d.style.top='50px'; }
   },{passive:false});
-  joyBase.addEventListener('touchmove',e=>{
+
+  document.addEventListener('touchmove',e=>{
+    if(joystickActive && joyTouchId!==null){
+      for(const t of e.changedTouches){
+        if(t.identifier===joyTouchId){
+          e.preventDefault();
+          const dx=t.clientX-joyOriX, dy=t.clientY-joyOriY;
+          joyX=Math.max(-1,Math.min(1,dx/JOY_RADIUS));
+          joyY=Math.max(-1,Math.min(1,dy/JOY_RADIUS));
+          const d=document.getElementById('joyDot');
+          if(d){
+            d.style.left=Math.round(50+joyX*60)+'px';
+            d.style.top= Math.round(50+joyY*60)+'px';
+          }
+        }
+      }
+    }
+    if(thrTouchId!==null){
+      for(const t of e.changedTouches){
+        if(t.identifier===thrTouchId){
+          e.preventDefault();
+          const r=thrTrack.getBoundingClientRect();
+          throttle=Math.max(0,Math.min(1,1-(t.clientY-r.top)/thrH));
+          updateThrUI();
+        }
+      }
+    }
+  },{passive:false});
+
+  const endTouch=(e)=>{
+    for(const t of e.changedTouches){
+      if(t.identifier===joyTouchId){
+        joystickActive=false; joyX=0; joyY=0; joyTouchId=null;
+        const b=document.getElementById('joyBase'); if(b) b.style.display='none';
+      }
+      if(t.identifier===thrTouchId) thrTouchId=null;
+    }
+  };
+  document.addEventListener('touchend',endTouch,{passive:false});
+  document.addEventListener('touchcancel',endTouch,{passive:false});
+
+  // ── Slider gaz ────────────────────────────────────────────────
+  let thrTouchId=null;
+  thrTrack.addEventListener('touchstart',e=>{
     e.preventDefault();
-    if(!joystickActive) return;
-    const t=e.touches[0];
-    joyX=Math.max(-1,Math.min(1,(t.clientX-joyStartX)/40));
-    joyY=Math.max(-1,Math.min(1,(t.clientY-joyStartY)/40));
-    const knob=document.getElementById('joyKnob');
-    if(knob) knob.style.transform=`translate(${joyX*35}px,${joyY*35}px)`;
+    const t=e.changedTouches[0];
+    thrTouchId=t.identifier;
+    const r=thrTrack.getBoundingClientRect();
+    throttle=Math.max(0,Math.min(1,1-(t.clientY-r.top)/thrH));
+    updateThrUI();
   },{passive:false});
-  const endJoy=()=>{ joystickActive=false; joyX=0; joyY=0;
-    const knob=document.getElementById('joyKnob');
-    if(knob) knob.style.transform=''; };
-  joyBase.addEventListener('touchend',endJoy,{passive:false});
-  joyBase.addEventListener('touchcancel',endJoy,{passive:false});
+
+  // ── Boutons ───────────────────────────────────────────────────
+  const tap=(el,fn)=>{
+    el.addEventListener('touchstart',e=>{e.stopPropagation();e.preventDefault();fn();},{passive:false});
+    el.addEventListener('mousedown',e=>{e.stopPropagation();fn();});
+  };
+  tap(exitBtn, ()=>backToMenu());
+  tap(gearBtn, ()=>{ gearDown=!gearDown; });
+  tap(flapsUp, ()=>{ flaps=Math.min(1,flaps+0.25); });
+  tap(flapsDn, ()=>{ flaps=Math.max(0,flaps-0.25); });
+
+  setInterval(updateThrUI, 150);
 }
 
 // ─── GAME INIT ──────────────────────────────────────────────────
@@ -1141,14 +1216,29 @@ function update(dt){
   const bx=Math.sin(yaw),bz=Math.cos(yaw);
 
   // Input
-  const rollRate=1.8, pitchRate=1.0, yawRate=0.5;
+  const rollRate=2.5, pitchRate=1.6, yawRate=0.5;
 
   if(keys['KeyW']) throttle=Math.min(1,throttle+dt*0.6);
   if(keys['KeyS']) throttle=Math.max(0,throttle-dt*0.8);
-  if(keys['KeyQ']||keys['ArrowLeft']||joyX<-0.1) roll-=rollRate*dt*(joystickActive?Math.abs(joyX):1);
-  if(keys['KeyE']||keys['ArrowRight']||joyX>0.1) roll+=rollRate*dt*(joystickActive?Math.abs(joyX):1);
-  if(keys['ArrowUp']||joyY<-0.1) pitch-=pitchRate*dt*(joystickActive?Math.abs(joyY):1);
-  if(keys['ArrowDown']||joyY>0.1) pitch+=pitchRate*dt*(joystickActive?Math.abs(joyY):1);
+
+  // Joystick (toujours actif si joyX/joyY non nuls, même sans joystickActive)
+  const hasJoyInput = Math.abs(joyX)>0.05 || Math.abs(joyY)>0.05;
+  if(keys['KeyQ']||keys['ArrowLeft']) roll-=rollRate*dt;
+  else if(joyX<-0.05) roll-=rollRate*dt*Math.abs(joyX);
+  if(keys['KeyE']||keys['ArrowRight']) roll+=rollRate*dt;
+  else if(joyX>0.05) roll+=rollRate*dt*Math.abs(joyX);
+  if(keys['ArrowUp']) pitch-=pitchRate*dt;
+  else if(joyY<-0.05) pitch-=pitchRate*dt*Math.abs(joyY);
+  if(keys['ArrowDown']) pitch+=pitchRate*dt;
+  else if(joyY>0.05) pitch+=pitchRate*dt*Math.abs(joyY);
+
+  // Auto-trim : ramène doucement le roulis vers 0 et le tangage vers -0.03 (légèrement piqué) quand pas d'input
+  if(!hasJoyInput && !keys['ArrowLeft'] && !keys['ArrowRight'] && !keys['KeyQ'] && !keys['KeyE']){
+    roll *= (1 - dt*1.2); // ailes à plat
+  }
+  if(!hasJoyInput && !keys['ArrowUp'] && !keys['ArrowDown']){
+    pitch += (-0.03 - pitch)*dt*0.4; // tangage neutre léger
+  }
   if(keys['KeyA']) yaw-=yawRate*dt;
   if(keys['KeyD']) yaw+=yawRate*dt;
   if(keys['KeyG']&&!keys['_gprev']) gearDown=!gearDown;
