@@ -38,7 +38,8 @@ const TW=0,TSd=1,TR=2,TSW=3,TB=4,TG=5,TP=6,TC=7,TF=8,TGT=9,TFo=10,TCR=11,TCr=12,
 const R2=mulberry(777),hsh=(x,y)=>(((Math.imul(x,73856093)^Math.imul(y,19349663))>>>0)%1000)/1000;
 const pines=[],treeGrid=new Map();
 const inLandT=(tx,ty)=>ty>=64&&tx>=6&&tx<=160&&ty<=165;
-const BX0=8,BX1=21,BY0=48,BY1=61;
+const BX0=26,BX1=53,BY0=72,BY1=111,BGX=[38,39];
+const BPADS=[[32.5,97.5],[46,89.5],[50,106]];
 const AIR={x0:100,y0:76,x1:138,y1:97};
 const inBaseT=(tx,ty)=>tx>=BX0&&tx<=BX1&&ty>=BY0&&ty<=BY1;
 const inBaseP=(x,y)=>inBaseT(Math.floor(x/TS),Math.floor(y/TS));
@@ -61,7 +62,7 @@ function blockType2(kx,ky){
   return 'bldg';
 }
 function blockType(kx,ky){
-  if(kx<=1&&ky>=5)return 'base';
+  if(kx<=1&&ky>=5)return 'bldg';
   if(kx===6)return 'beach';
   if(LOTS.some(l=>l[0]===kx&&l[1]===ky))return 'lot';
   if((kx===2&&ky===3)||(kx===4&&ky===1)||(kx===1&&ky===6)||(kx===5&&ky===4))return 'park';
@@ -71,7 +72,7 @@ function blockType(kx,ky){
   for(let ty=0;ty<N;ty++)for(let tx=0;tx<N;tx++){
     const i=ty*N+tx;let t;
     if(inBaseT(tx,ty)){
-      const per=tx===BX0||tx===BX1||ty===BY0||ty===BY1,gate=per&&(ty===BY0||ty===BY1)&&(tx===14||tx===15);
+      const per=tx===BX0||tx===BX1||ty===BY0||ty===BY1,gate=per&&(ty===BY0||ty===BY1)&&(tx===38||tx===39);
       t=per?(gate?TGT:TF):TC;
     }else if(inC1(tx,ty)||inC2(tx,ty)){
       if(isRL(tx)||isRL(ty))t=TR;
@@ -87,7 +88,7 @@ function blockType(kx,ky){
         if(dd>9){const tr=Math.sin(tx*.075+ty*.05)*.6+Math.cos(tx*.045-ty*.07)*.5+Math.sin((tx+ty)*.11)*.25;m=9+clamp(Math.round((d-9)/6+tr*3.2),0,6)}
         depth[i]=m}
     }
-    if(inLandT(tx,ty)&&!inC1(tx,ty)){
+    if(inLandT(tx,ty)&&!inC1(tx,ty)&&!inBaseT(tx,ty)){
       let dIn=Math.min(tx-6,160-tx,tx<=63?999:165-ty);if(tx>63)dIn=Math.min(dIn,ty-64);
       const hz=hsh(tx,ty);depth[i]=0;
       if((ty<=65&&tx<=65)||dIn<=1||(dIn===2&&hz<.5))t=TSd;
@@ -143,7 +144,7 @@ function blockType(kx,ky){
   for(const row of[30,46])for(let rw=0;rw<2;rw++)for(let tx=64;tx<=78;tx++){const i=(row+rw)*N+tx;tiles[i]=TP}
   for(const col of[30,46])for(let rw=0;rw<2;rw++)for(let ty=224;ty<=238;ty++)tiles[ty*N+col+rw]=TP;
   // batiments de la base militaire
-  for(const q of[[10,50,4,3,95,'hangar'],[17,50,4,2,70,'caserne'],[10,57,3,3,105,'hangar'],[17,57,2,2,210,'tour']]){
+  for(const q of[[28,75,6,3,95,'hangar'],[28,80,6,3,95,'hangar'],[28,85,6,3,105,'hangar'],[42,75,5,2,70,'caserne'],[42,79,5,2,70,'caserne'],[48,75,4,2,70,'caserne'],[44,84,2,2,210,'tour'],[48,84,4,3,80,'hangar'],[28,92,6,3,105,'hangar'],[42,92,5,3,90,'hangar'],[48,96,4,2,70,'caserne'],[28,100,6,3,95,'hangar'],[33,104,2,2,230,'tour'],[48,100,4,2,70,'caserne'],[42,100,4,3,100,'hangar']]){
     const id=buildings.length,b={x:q[0]*TS,y:q[1]*TS,w:q[2]*TS,h:q[3]*TS,z:q[4],H:q[4],col:[98,112,78],neon:'#ff3030',ant:q[5]==='tour',hosp:false,mil:true,kx:-1,ky:-1};
     b.cx=b.x+b.w/2;b.cy=b.y+b.h/2;buildings.push(b);
     for(let yy=0;yy<q[3];yy++)for(let xx=0;xx<q[2];xx++){const i=(q[1]+yy)*N+q[0]+xx;tiles[i]=TB;tileB[i]=id}
@@ -493,13 +494,15 @@ function setupWorld(){
     if(found){const b=mkCar('sub',bx*TS,by*TS,rnd(0,TAU),'idle');b.vx=b.vy=0}}
   for(const[tx,ty]of[[70,196],[71,205],[69.5,213]]){const b=mkCar('jetski',tx*TS,ty*TS,rnd(0,TAU),'idle');b.vx=b.vy=0}
   // base militaire
-  for(const[tx,ty]of[[11.5,54.5],[19,54.5]]){const t=mkCar('tank',tx*TS,ty*TS,0,'idle');t.tur=0}
-  for(const[tx,ty]of[[10.5,56.3],[12.8,56.3],[18,52.7],[20,52.7]])mkCar('jeep',tx*TS,ty*TS,0,'idle');
-  mkCar('heli',19*TS,60*TS,-Math.PI/2,'idle');
-  for(const[tx,ty]of[[14.2,49.3],[15.6,49.3],[14.2,60.4],[15.6,60.4],[12,53],[19.5,53.6],[11,56.2],[13.4,56.2],[17,56.2],[20,56.2],[12.5,60.3],[16.5,52.4],[19.5,54.2],[9.6,54.4],[20.6,58.6],[11.5,49.6],[20.4,49.6]]){
-    const p=mkPed('soldier',tx*TS,ty*TS);p.a=rnd(0,TAU)}
-  for(const[tx,ty]of[[9.4,56],[20.5,56.7],[12.2,60.6]])pickups.push({kind:'armor',x:tx*TS,y:ty*TS,t:0,val:50,home:true});
-  pickups.push({kind:'wpn',x:19.6*TS,y:52.9*TS,t:0,val:0,home:true});
+  for(const[tx,ty]of[[35.5,79],[35.5,84],[35.5,90],[41.5,78],[41.5,87],[46,81.5],[50.5,90],[44,105],[36,96],[51,80]]){const t=mkCar('tank',tx*TS,ty*TS,rnd(-.3,.3),'idle');t.tur=0}
+  for(const[tx,ty]of[[36,76],[36,81],[36,86.5],[36,93],[41,83],[47,87],[41,98],[45,103],[50,101],[36,106],[51,108],[43,108]])mkCar('jeep',tx*TS,ty*TS,rnd(0,TAU),'idle');
+  for(const[tx,ty]of BPADS)mkCar('heli',tx*TS,ty*TS,-Math.PI/2,'idle');
+  for(const[tx,ty]of[[38.2,73.4],[39.8,73.4],[38.2,110.6],[39.8,110.6],[36.5,92],[41.5,92]]){const p=mkPed('soldier',tx*TS,ty*TS);p.a=rnd(0,TAU)}
+  for(let k=0,tries=0;k<44&&tries<600;tries++){const tx=ri(BX0+1,BX1-1),ty=ri(BY0+1,BY1-1);if(tiles[ty*N+tx]!==TC)continue;
+    if([-1,0,1].some(dy=>[-1,0,1].some(dx=>tiles[(ty+dy)*N+tx+dx]===TB)))continue;
+    const p=mkPed('soldier',(tx+.5)*TS,(ty+.5)*TS);p.a=rnd(0,TAU);k++}
+  for(const[tx,ty]of[[35,74],[35,94],[41,90],[50,88],[35,108],[50,93],[37,100]])pickups.push({kind:'armor',x:tx*TS,y:ty*TS,t:0,val:50,home:true});
+  for(const[tx,ty]of[[36,89],[44,97]])pickups.push({kind:'wpn',x:tx*TS,y:ty*TS,t:0,val:0,home:true});
   spawnFauna();
 }
 function spawnTraffic(any){
@@ -2085,7 +2088,7 @@ function airportStatic(b){
   }
 }
 function buildStatic(){
-  const b=B(900000);
+  const b=B(1300000);
   const road=[.2,.19,.29],sw1=[.55,.5,.66],sw2=[.5,.46,.62],grass1=[.18,.62,.42],grass2=[.16,.57,.38],sand=[.93,.83,.62],dark=[.16,.14,.24];
   quad4(b,[-7000,-145,-7000],[WS+7000,-145,-7000],[WS+7000,-145,WS+7000],[-7000,-145,WS+7000],0,1,0,[.01,.04,.1],0,-1,-1,-1,-1);
   const mixc=(a,c,t)=>a.map((v,i)=>v+(c[i]-v)*t);
@@ -2195,13 +2198,14 @@ function buildStatic(){
   }
   // portails de la base + tours de guet + helipad
   for(const rowZ of[BY0*TS+5,(BY1+1)*TS-5]){
-    for(let k=0;k<5;k++)box(b,14*TS+k*20+10,38,rowZ,10,3,4,0,(k&1)?[1,1,1]:[1,.15,.15],.3);
-    for(const px_ of[14*TS+2,16*TS-2])box(b,px_,16,rowZ,3.5,16,4,0,[.8,.8,.25],.1);
+    for(let k=0;k<5;k++)box(b,BGX[0]*TS+k*20+10,38,rowZ,10,3,4,0,(k&1)?[1,1,1]:[1,.15,.15],.3);
+    for(const px_ of[BGX[0]*TS+2,(BGX[1]+1)*TS-2])box(b,px_,16,rowZ,3.5,16,4,0,[.8,.8,.25],.1);
   }
+  for(let ty=BY0+9;ty<BY1-4;ty+=10)for(const tx of[BX0,BX1+1]){const cx=tx*TS+(tx===BX0?18:-18),cz=ty*TS+25;box(b,cx,22,cz,6,22,6,0,[.34,.4,.3],0);box(b,cx,46,cz,10,3,10,0,[.28,.34,.25],0)}
   for(const[cx,cz]of[[BX0*TS+18,BY0*TS+18],[(BX1+1)*TS-18,BY0*TS+18],[BX0*TS+18,(BY1+1)*TS-18],[(BX1+1)*TS-18,(BY1+1)*TS-18]]){
     box(b,cx,28,cz,9,28,9,0,[.34,.4,.3],0);box(b,cx,60,cz,14,4,14,0,[.28,.34,.25],0);box(b,cx,66,cz,11,2,11,0,[.5,.55,.45],0);
   }
-  box(b,19*TS,.6,60*TS,36,.4,36,0,[.22,.24,.27],0);box(b,19*TS-10,1.1,60*TS,2.6,.3,15,0,[1,.85,.2],.5);box(b,19*TS+10,1.1,60*TS,2.6,.3,15,0,[1,.85,.2],.5);box(b,19*TS,1.1,60*TS,10,.3,2.6,0,[1,.85,.2],.5);
+  for(const[hx_,hy_]of BPADS){const X=hx_*TS,Z=hy_*TS;box(b,X,.6,Z,36,.4,36,0,[.22,.24,.27],0);box(b,X-10,1.1,Z,2.6,.3,15,0,[1,.85,.2],.5);box(b,X+10,1.1,Z,2.6,.3,15,0,[1,.85,.2],.5);box(b,X,1.1,Z,10,.3,2.6,0,[1,.85,.2],.5)}
   // bâtiments
   for(const bd of buildings){
     const down=!!bd.dn;
@@ -3234,11 +3238,11 @@ function render3D(){
   if(!GLOK)return;
   const sp=P.car?Math.hypot(P.car.vx,P.car.vy):0,head=cam.head,fx=Math.cos(head),fz=Math.sin(head);
   const al=(P.car&&P.car.spec.heli)?P.car.alt:((P.car||P.swim)?0:(P.jz||0));
-  const onf=!P.car&&!P.swim&&al>1,wantD=(P.car?125+sp*.14:80)+al*(onf?.05:.12),hgt=(P.car?60+sp*.03:46)+(onf?0:al*.75);
+  const onf=!P.car&&!P.swim&&al>1,wantD=(P.car?125+sp*.14:80)+al*(onf?.07:.12),hgt=(P.car?60+sp*.03:46)+al*.2;
   cam.dist=cam.dist?lerp(cam.dist,wantD,.08):wantD;
   let dd=cam.dist*(1-.3*Math.max(0,cam.pit)),ex=cam.x-fx*dd,ez=cam.y-fz*dd;
   for(let k=0;k<9&&al<80&&bldgAt(ex,ez);k++){dd*=.8;ex=cam.x-fx*dd;ez=cam.y-fz*dd}
-  const eye=[ex,Math.max(12,hgt*(dd/cam.dist*.4+.6)+cam.pit*105)+(onf?al:0),ez],look=[cam.x+fx*70,(P.car?16:20)+al*(onf?1:.85),cam.y+fz*70];
+  const eye=[ex,Math.max(12,hgt*(dd/cam.dist*.4+.6)+cam.pit*105)+al,ez],look=[cam.x+fx*70,(P.car?16:20)+al,cam.y+fz*70];
   let uwK=0;
   {const cs=(P.car&&P.car.spec.sub)?(P.car.dz||0):0;uwK=clamp((cs-3)/18,0,1);
    if(uwK>0){const d2=Math.max(70,cam.dist*.62),ux=cam.x-fx*d2,uz=cam.y-fz*d2,uy=-cs+30+cam.pit*70;
@@ -3300,7 +3304,7 @@ function drawLabels(){if(P.car&&P.car.spec.sub&&(P.car.dz||0)>8)return;
   for(const sh of SHOPS){const d=Math.hypot(P.x-sh.x,P.y-sh.y);if(d>650)continue;const sc2=w2s(sh.x,75,sh.y);if(!sc2)continue;
     const t=sh.type==='24'?(sh.cd>0?'24/7 · fermé':'24/7'):sh.type==='gun'?'ARMES':sh.type==='home'?'MA MAISON':'BURGER';
     txt(t,sc2[0],sc2[1],14,sh.type==='24'?'#5aff9a':sh.type==='gun'?'#ff6a6a':sh.type==='home'?'#ffe27a':'#ffb84a','center',5)}
-  {const d=Math.hypot(P.x-15*TS,P.y-55*TS);if(d<1200&&d>260){const sc2=w2s(15*TS,150,BY0*TS);if(sc2)txt('BASE MILITAIRE',sc2[0],sc2[1],16,'#ff5a5a','center',5)}}
+  {const d=Math.hypot(P.x-39.5*TS,P.y-BY0*TS);if(d<2600&&d>500){const sc2=w2s(39.5*TS,260,BY0*TS);if(sc2)txt('BASE MILITAIRE',sc2[0],sc2[1],16,'#ff5a5a','center',5)}}
   if(!M){for(const v of GIV)if(v.cd<=0)lab(v.x,250,'M','#ffd23f',v.y)}
   else lab(M.x,300,'◆','#ffe14d',M.y);
   for(let i=0;i<WPTS.length;i++)lab(WPTS[i].x,270,String(i+1),WCOL[i],WPTS[i].y);
