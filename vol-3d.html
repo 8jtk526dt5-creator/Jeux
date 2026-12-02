@@ -1045,10 +1045,10 @@ function setupTouchControls(){
       pointer-events:all;display:flex;align-items:center;justify-content:center;${extra}`;
     return b;
   };
-  const exitBtn = mkBtn('✕',   'exit', 'left:8px;top:8px;width:44px;height:40px;font-size:1.2em;border-color:#f66;');
-  const gearBtn = mkBtn('TRAIN','gear', 'left:60px;top:8px;width:70px;height:40px;font-size:.8em;');
-  const flapsUp = mkBtn('FL+',  'fu',   'left:138px;top:8px;width:52px;height:40px;');
-  const flapsDn = mkBtn('FL-',  'fd',   'left:198px;top:8px;width:52px;height:40px;');
+  const exitBtn = mkBtn('✕ Menu','exit', 'left:8px;top:8px;width:76px;height:44px;font-size:.9em;border-color:#f66;background:#400a;');
+  const gearBtn = mkBtn('TRAIN','gear', 'right:8px;top:8px;width:76px;height:44px;font-size:.82em;');
+  const flapsUp = mkBtn('FL +', 'fu',   'right:92px;top:8px;width:56px;height:44px;');
+  const flapsDn = mkBtn('FL -', 'fd',   'right:156px;top:8px;width:56px;height:44px;');
 
   // ── Zone gauche : joystick flottant (touche n'importe où) ──
   // Zone invisible qui couvre toute la moitié gauche (sauf top 60px pour les boutons)
@@ -1175,7 +1175,17 @@ function setupTouchControls(){
     el.addEventListener('touchstart',e=>{e.stopPropagation();e.preventDefault();fn();},{passive:false});
     el.addEventListener('mousedown',e=>{e.stopPropagation();fn();});
   };
-  tap(exitBtn, ()=>backToMenu());
+  let exitTap=0;
+  tap(exitBtn, ()=>{
+    const now=Date.now();
+    if(now-exitTap<2000){
+      backToMenu();
+    } else {
+      exitTap=now;
+      exitBtn.textContent='Confirmer?';
+      setTimeout(()=>{ exitBtn.textContent='✕ Menu'; exitTap=0; },2000);
+    }
+  });
   tap(gearBtn, ()=>{ gearDown=!gearDown; });
   tap(flapsUp, ()=>{ flaps=Math.min(1,flaps+0.25); });
   tap(flapsDn, ()=>{ flaps=Math.max(0,flaps-0.25); });
