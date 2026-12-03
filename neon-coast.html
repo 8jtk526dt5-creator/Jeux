@@ -1486,7 +1486,7 @@ function updateInterior(dt){
   const inp=getInput(),IN=inside,sh=IN.sh,cl=IN.clerk;
   for(const q of SHOPS)if(q.cd>0)q.cd-=dt;
   if(actEdge&&sh.type!=='home'){actEdge=false;if(sh.type==='24'&&!cl.dead&&Math.hypot(cl.x-P.x,cl.y-P.y)<110){if(sh.cd>0)toast('Déjà braqué récemment',1500);else if(!ROB){P.hol=false;ROB={sh,cl,t:0,need:3.2};cl.hands=true;if(Math.random()<.6)crime(2);toast('BRAQUAGE EN COURS… NE BOUGE PAS !',2000)}}}
-  P.a+=inp.x*2.7*dt;
+  {const ix=Math.abs(inp.x)<.08?0:inp.x,fw0=-inp.y,tr=ix*(fw0>.85?2.5:fw0>.12?3.1:3.9);P.av=(P.av||0)+(tr-(P.av||0))*Math.min(1,dt*(tr===0?12:8));if(Math.abs(P.av)<.02&&tr===0)P.av=0;P.a+=P.av*dt}
   const fwd=-inp.y;let spd=0;
   if(fwd>.85)spd=110;else if(fwd>.12)spd=70*Math.max(.55,fwd);else if(fwd<-.2)spd=-50;
   P.vx=Math.cos(P.a)*spd;P.vy=Math.sin(P.a)*spd;P.face=P.a;if(spd)P.anim+=dt*Math.abs(spd)*.09;
@@ -1540,8 +1540,9 @@ function updateInterior(dt){
   }
   for(const t of toasts)t.life-=dt;toasts=toasts.filter(t=>t.life>0);
   if((IN.fl||0)===0&&P.y>OZ+ID()-3&&Math.abs(P.x-(OX+IDX()))<26){exitShop();return}
-  if(!(shop&&shop.ward)){if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,P.a);cam._pa=P.a;
-  cam.head+=angDiff(cam.head,P.a+cam.off)*Math.min(1,dt*(camDrag?18:9));cam.idle=camDrag?0:cam.idle+dt}
+  if(!(shop&&shop.ward)){if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,P.a)*.6;cam._pa=P.a;
+  {const st=angDiff(cam.head,P.a+cam.off)*Math.min(1,dt*(camDrag?18:6)),mx=(camDrag?9:3.4)*dt;cam.head+=clamp(st,-mx,mx)}
+  cam.idle=camDrag?0:cam.idle+dt;if(!camDrag&&cam.idle>1.8&&Math.hypot(P.vx,P.vy)>25){const d=Math.exp(-dt*2.2);cam.off*=d;cam.pit*=d}}
   cam.x=lerp(cam.x,P.x,Math.min(1,dt*9));cam.y=lerp(cam.y,P.y,Math.min(1,dt*9));
   rot=-cam.head-Math.PI/2;
 }
@@ -3078,7 +3079,7 @@ function homeMesh(ex,ez){
   }else if(fl===1){
     hole(6,6,76,104);mark(40,128,[1,.7,.3]);steps(564,6,634,104);mark(600,128,[.3,.8,1]);
     // cloison salle de bain
-    B3(310,200,322,284,0,70,wl);B3(310,364,322,480,0,70,wl);B3(310,284,322,364,60,70,wl);
+    B3(310,200,322,284,0,30,wl);B3(310,364,322,480,0,30,wl);
     // lit
     B3(60,40,200,152,0,10,[.45,.28,.16]);B3(64,44,196,148,10,19,[.9,.92,1]);B3(64,92,196,148,19,22,[.25,.45,.8]);B3(72,50,112,76,19,25,[1,1,1]);B3(148,50,188,76,19,25,[1,1,1]);B3(60,36,200,42,0,44,[.4,.25,.14]);
     for(const nx of[36,202]){B3(nx,40,nx+22,72,0,20,[.4,.25,.14]);B3(nx+6,48,nx+16,58,20,28,[1,.9,.5],.9);glowAt(ox+nx+11,30,oz+53,60,[1,.8,.4].map(v=>v*.4))}
