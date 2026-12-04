@@ -1212,8 +1212,8 @@ function update(dt){
   let ht=(P.car?P.car.a:P.a)+cam.off;
   if(P.car){const c=P.car,fw=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a);
     if(fw>110&&sp>110)ht+=clamp(angDiff(c.a,Math.atan2(c.vy,c.vx)),-.7,.7)*.4}
-  {const pa=P.car?P.car.a:P.a;if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,pa)*(P.car?.72:.6);cam._pa=pa}
-  {const rate=camDrag?18:(P.car?(4.2+Math.min(sp,400)/200):6),step=angDiff(cam.head,ht)*Math.min(1,dt*rate),mx=(camDrag?9:3.4)*dt;
+  {const pa=P.car?P.car.a:P.a;if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,pa)*(P.car?.8:.92);cam._pa=pa}
+  {const rate=camDrag?18:(P.car?(5.5+Math.min(sp,400)/160):12),step=angDiff(cam.head,ht)*Math.min(1,dt*rate),mx=(camDrag?9:P.car?5:7)*dt;
    cam.head+=clamp(step,-mx,mx)}
   cam.idle=camDrag?0:cam.idle+dt;
   {const mv=P.car?Math.hypot(P.car.vx,P.car.vy):Math.hypot(P.vx,P.vy);if(!camDrag&&cam.idle>1.8&&mv>25){const d=Math.exp(-dt*2.2);cam.off*=d;cam.pit*=d}}
@@ -1540,8 +1540,8 @@ function updateInterior(dt){
   }
   for(const t of toasts)t.life-=dt;toasts=toasts.filter(t=>t.life>0);
   if((IN.fl||0)===0&&P.y>OZ+ID()-3&&Math.abs(P.x-(OX+IDX()))<26){exitShop();return}
-  if(!(shop&&shop.ward)){if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,P.a)*.6;cam._pa=P.a;
-  {const st=angDiff(cam.head,P.a+cam.off)*Math.min(1,dt*(camDrag?18:6)),mx=(camDrag?9:3.4)*dt;cam.head+=clamp(st,-mx,mx)}
+  if(!(shop&&shop.ward)){if(cam._pa!==undefined&&!camDrag)cam.head+=angDiff(cam._pa,P.a)*.92;cam._pa=P.a;
+  {const st=angDiff(cam.head,P.a+cam.off)*Math.min(1,dt*(camDrag?18:12)),mx=(camDrag?9:7)*dt;cam.head+=clamp(st,-mx,mx)}
   cam.idle=camDrag?0:cam.idle+dt;if(!camDrag&&cam.idle>1.8&&Math.hypot(P.vx,P.vy)>25){const d=Math.exp(-dt*2.2);cam.off*=d;cam.pit*=d}}
   cam.x=lerp(cam.x,P.x,Math.min(1,dt*9));cam.y=lerp(cam.y,P.y,Math.min(1,dt*9));
   rot=-cam.head-Math.PI/2;
