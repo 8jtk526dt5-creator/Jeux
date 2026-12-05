@@ -10,20 +10,42 @@ body{background:#000;overflow:hidden;font-family:'Arial',sans-serif;touch-action
 canvas{display:block;}
 #ui{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;}
 
+/* MENU ANIMATIONS */
+@keyframes skyPulse{0%,100%{opacity:1}50%{opacity:.85}}
+@keyframes planeFly{0%{transform:translateX(-120px) translateY(0)}50%{transform:translateX(calc(50vw)) translateY(-18px)}100%{transform:translateX(calc(100vw + 60px)) translateY(0)}}
+@keyframes fadeIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+@keyframes starTwinkle{0%,100%{opacity:.7}50%{opacity:.2}}
+@keyframes glowPulse{0%,100%{text-shadow:0 0 30px #4af,0 0 60px #08f,0 2px 4px #000}50%{text-shadow:0 0 50px #4af,0 0 100px #08f,0 2px 4px #000}}
+
 /* MENU */
 #menu{position:fixed;top:0;left:0;width:100%;height:100%;
-  background:linear-gradient(180deg,#001a33 0%,#003366 50%,#001a33 100%);
+  background:linear-gradient(180deg,#000d1f 0%,#001a40 40%,#002a66 70%,#001a40 100%);
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  pointer-events:all;}
-#menu h1{color:#fff;font-size:2.4em;font-weight:900;letter-spacing:4px;
-  text-shadow:0 0 30px #4af,0 2px 4px #000;margin-bottom:8px;}
-#menu p.sub{color:#7cf;font-size:1em;margin-bottom:50px;letter-spacing:2px;}
+  pointer-events:all;overflow:hidden;animation:skyPulse 6s ease-in-out infinite;}
+#menu::before{content:'';position:absolute;inset:0;
+  background:radial-gradient(circle at 20% 30%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 70% 15%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 50% 60%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 85% 45%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 10% 70%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 35% 85%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 90% 80%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 60% 25%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 15% 50%,#fff 1px,transparent 1px),
+             radial-gradient(circle at 78% 65%,#fff 1px,transparent 1px);
+  background-size:100% 100%;opacity:.6;animation:starTwinkle 3s ease-in-out infinite;}
+#menu .plane-deco{position:absolute;bottom:30%;font-size:2.2em;opacity:.35;
+  animation:planeFly 14s linear infinite;pointer-events:none;}
+#menu h1{color:#fff;font-size:2.9em;font-weight:900;letter-spacing:5px;
+  animation:glowPulse 3s ease-in-out infinite;margin-bottom:8px;position:relative;z-index:1;}
+#menu p.sub{color:#7cf;font-size:1em;margin-bottom:50px;letter-spacing:3px;position:relative;z-index:1;}
+#menu .menu-btns{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;}
 .btn{background:linear-gradient(135deg,#0055aa,#003377);border:2px solid #4af;
   color:#fff;padding:16px 48px;font-size:1.1em;font-weight:700;border-radius:8px;
   cursor:pointer;margin:10px;letter-spacing:2px;text-transform:uppercase;
-  box-shadow:0 0 20px #0af3,0 4px 8px #0005;transition:all .15s;}
+  box-shadow:0 0 20px #0af3,0 4px 8px #0005;transition:all .2s;}
 .btn:hover,.btn:active{background:linear-gradient(135deg,#007acc,#0055aa);
-  box-shadow:0 0 30px #0af6;}
+  box-shadow:0 0 40px #0af8,0 0 80px #08f4;transform:scale(1.04);}
 
 /* PLANE SELECT */
 #planeSelect{position:fixed;top:0;left:0;width:100%;height:100%;
@@ -65,7 +87,7 @@ canvas{display:block;}
   justify-content:center;pointer-events:all;}
 #result .card{background:linear-gradient(135deg,#001133,#002244);
   border:2px solid #4af;border-radius:16px;padding:32px 40px;
-  max-width:360px;width:90%;text-align:center;}
+  max-width:360px;width:90%;text-align:center;animation:fadeIn .4s ease;}
 #result .grade{font-size:4em;font-weight:900;margin-bottom:12px;}
 #result .grade.A{color:#0f8;}
 #result .grade.B{color:#af0;}
@@ -83,10 +105,14 @@ canvas{display:block;}
 
 <!-- MAIN MENU -->
 <div id="menu">
+  <div class="plane-deco">✈</div>
   <h1>✈ LANDING SIM</h1>
   <p class="sub">SIMULATEUR D'ATTERRISSAGE</p>
-  <button class="btn" onclick="showPlaneSelect()">▶ JOUER</button>
-  <button class="btn" style="font-size:.9em;padding:12px 36px;" onclick="showControls()">CONTRÔLES</button>
+  <div class="menu-btns">
+    <button class="btn" onclick="showPlaneSelect()">▶ JOUER</button>
+    <button class="btn" style="font-size:.9em;padding:12px 36px;" onclick="showControls()">CONTRÔLES</button>
+    <button class="btn" id="nightBtn" style="font-size:.85em;padding:10px 28px;margin-top:4px;" onclick="toggleNight()">🌙 MODE NUIT</button>
+  </div>
 </div>
 
 <!-- PLANE SELECT -->
@@ -184,6 +210,16 @@ let gameState = 'menu'; // menu|select|airport|flying|result
 let chosenPlane = 'a320';
 let chosenAirport = 0;
 let lastT = 0;
+let nightMode = false;
+
+function toggleNight(){
+  nightMode=!nightMode;
+  const btn=document.getElementById('nightBtn');
+  if(btn) btn.textContent=nightMode?'☀️ MODE JOUR':'🌙 MODE NUIT';
+  document.getElementById('menu').style.background=nightMode
+    ?'linear-gradient(180deg,#000005 0%,#000818 50%,#001030 100%)'
+    :'linear-gradient(180deg,#000d1f 0%,#001a40 40%,#002a66 70%,#001a40 100%)';
+}
 
 // ─── PLANE CONFIGS ──────────────────────────────────────────────
 const PLANES = {
@@ -485,6 +521,15 @@ function drawGear(M){
 }
 
 // ─── TERRAIN & AIRPORTS ─────────────────────────────────────────
+// Bâtiments éparpillés (positions fixes)
+const BUILDINGS=[
+  {x:150,z:200,h:22,w:14,d:14},{x:-200,z:150,h:30,w:18,d:12},
+  {x:300,z:-100,h:16,w:10,d:10},{x:-150,z:-250,h:25,w:16,d:14},
+  {x:450,z:300,h:18,w:12,d:12},{x:-350,z:200,h:28,w:14,d:16},
+  {x:200,z:-350,h:12,w:10,d:10},{x:-400,z:-150,h:20,w:12,d:12},
+  {x:100,z:450,h:14,w:8,d:8},  {x:650,z:-200,h:32,w:20,d:16},
+];
+
 function drawTerrain(){
   // Ground plane at y=0 — big green grid tiles
   const gTiles = 16, gSize = 200;
@@ -495,9 +540,49 @@ function drawTerrain(){
             p2=proj(wx+gSize,0,wz+gSize), p3=proj(wx,0,wz+gSize);
       if(!p0||!p1||!p2||!p3) continue;
       const hue = (Math.abs(ix+iz)%2===0)?105:110;
-      const lit = 28+((ix+iz)%3===0?3:0);
+      const lit = nightMode ? 12+((Math.abs(ix+iz)%2)===0?2:0) : 28+((ix+iz)%3===0?3:0);
       face([[p0[0],p0[1]],[p1[0],p1[1]],[p2[0],p2[1]],[p3[0],p3[1]]],
-        mkCol(hue,45,lit), (p0[2]+p1[2]+p2[2]+p3[2])/4);
+        mkCol(hue, nightMode?30:45, lit), (p0[2]+p1[2]+p2[2]+p3[2])/4);
+    }
+  }
+
+  // Routes (lignes grises en croix)
+  const roadW=6, roadLen=2000;
+  const roadCol=mkCol(0,0,nightMode?18:32);
+  // Route E-O
+  {
+    const p0=proj(-roadLen,0.06,-roadW), p1=proj(roadLen,0.06,-roadW),
+          p2=proj(roadLen,0.06,roadW),  p3=proj(-roadLen,0.06,roadW);
+    if(p0&&p1&&p2&&p3){
+      const dep=(p0[2]+p1[2]+p2[2]+p3[2])/4;
+      face([[p0[0],p0[1]],[p1[0],p1[1]],[p2[0],p2[1]],[p3[0],p3[1]]],roadCol,dep);
+    }
+  }
+  // Route N-S
+  {
+    const p0=proj(-roadW,0.06,-roadLen), p1=proj(roadW,0.06,-roadLen),
+          p2=proj(roadW,0.06,roadLen),   p3=proj(-roadW,0.06,roadLen);
+    if(p0&&p1&&p2&&p3){
+      const dep=(p0[2]+p1[2]+p2[2]+p3[2])/4;
+      face([[p0[0],p0[1]],[p1[0],p1[1]],[p2[0],p2[1]],[p3[0],p3[1]]],roadCol,dep);
+    }
+  }
+
+  // Bâtiments
+  for(const b of BUILDINGS){
+    const bCol=nightMode?mkCol(220,10,20):mkCol(220,8,42);
+    const roofCol=nightMode?mkCol(220,10,28):mkCol(220,8,55);
+    box(mMul(mT(b.x,b.h/2,b.z),mI()), b.w, b.h, b.d, bCol);
+    box(mMul(mT(b.x,b.h+1,b.z),mI()), b.w+1, 2, b.d+1, roofCol);
+    // Lumières de nuit sur les toits
+    if(nightMode){
+      const lp=proj(b.x,b.h+2.5,b.z);
+      if(lp){
+        const sz=Math.max(1.5,5*FOV/(lp[2]*cv.width));
+        faces.push({pts:[[lp[0]-sz,lp[1]-sz],[lp[0]+sz,lp[1]-sz],
+                          [lp[0]+sz,lp[1]+sz],[lp[0]-sz,lp[1]+sz]],
+                    col:'rgba(255,200,80,0.9)', depth:lp[2]-0.01});
+      }
     }
   }
 }
@@ -578,10 +663,11 @@ function drawAirport(ap, isActive){
       const lz=ap.wz+dz*t+nz*s*(rw/2+0.5);
       const lp=proj(lx,0.3,lz);
       if(!lp) continue;
-      const sz=Math.max(1, 4*FOV/(lp[2]*cv.width));
+      const szBase=Math.max(1, 4*FOV/(lp[2]*cv.width));
+      const sz=nightMode?szBase*2.2:szBase;
       faces.push({pts:[[lp[0]-sz,lp[1]-sz],[lp[0]+sz,lp[1]-sz],
                         [lp[0]+sz,lp[1]+sz],[lp[0]-sz,lp[1]+sz]],
-                  col:isActive?mkCol(60,100,70):mkCol(0,0,60), depth:lp[2]-0.01});
+                  col:isActive?(nightMode?'rgba(255,255,100,0.95)':mkCol(60,100,70)):(nightMode?'rgba(180,180,255,0.7)':mkCol(0,0,60)), depth:lp[2]-0.01});
     }
   }
 
@@ -640,12 +726,44 @@ function drawPAPI(){
 
 // ─── SCENE DRAW ─────────────────────────────────────────────────
 function drawScene(){
-  // Sky gradient
+  // Sky gradient — coucher de soleil ou nuit
   const sky=ctx.createLinearGradient(0,0,0,cv.height);
-  sky.addColorStop(0,'#1a4a8a');
-  sky.addColorStop(1,'#6aace0');
+  if(nightMode){
+    sky.addColorStop(0,'#000005');
+    sky.addColorStop(.6,'#000818');
+    sky.addColorStop(1,'#001030');
+  } else {
+    sky.addColorStop(0,'#0a1628');
+    sky.addColorStop(.45,'#1a4a8a');
+    sky.addColorStop(.78,'#5580c0');
+    sky.addColorStop(1,'#c87040');
+  }
   ctx.fillStyle=sky;
   ctx.fillRect(0,0,cv.width,cv.height);
+
+  // Nuages (rectangles 2D projetés)
+  const clouds=[
+    {wx:200,wy:180,wz:-200,w:120,h:30},
+    {wx:-300,wy:220,wz:100,w:160,h:25},
+    {wx:100,wy:150,wz:300,w:100,h:20},
+    {wx:-100,wy:200,wz:-400,w:140,h:28},
+    {wx:400,wy:170,wz:50,w:110,h:22},
+    {wx:-200,wy:240,wz:250,w:90,h:18},
+  ];
+  for(const cl of clouds){
+    const p=proj(cl.wx,cl.wy,cl.wz);
+    if(!p) continue;
+    const scale=FOV/p[2];
+    const sw=cl.w*scale, sh=cl.h*scale;
+    ctx.save();
+    ctx.globalAlpha=Math.min(0.5, 0.5*FOV/p[2]);
+    ctx.fillStyle='rgba(255,255,255,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(p[0],p[1],sw/2,sh/2,0,0,Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.restore();
+  }
 
   buildView();
   drawTerrain();
@@ -857,6 +975,15 @@ function drawHUD(){
   hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(tbX,tbY,tbW,tbH);
   hx.fillStyle='#fff'; hx.font='10px Arial'; hx.textAlign='center';
   hx.fillText('POUSSE '+Math.round(throttle*100)+'%',tbX+tbW/2,tbY+13);
+
+  // Flaps indicator
+  const fpX=20, fpY=H/2+128, fpW=70, fpH=16;
+  hx.fillStyle='#0007'; hx.fillRect(fpX,fpY,fpW,fpH);
+  hx.fillStyle='#4af';
+  hx.fillRect(fpX,fpY,fpW*flaps,fpH);
+  hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(fpX,fpY,fpW,fpH);
+  hx.fillStyle='#fff'; hx.font='9px Arial'; hx.textAlign='center';
+  hx.fillText('VOLETS '+Math.round(flaps*40)+'°',fpX+fpW/2,fpY+11);
 
   // ── Calculs d'approche ───────────────────────────────────────
   const distKm=(dist*0.5).toFixed(1);
@@ -1201,14 +1328,14 @@ function initFlight(){
   // Start player 1km from runway on approach
   const dx=Math.sin(ang),dz=Math.cos(ang);
   px=ap.wx+dx*(ap.len/2+120);
-  py=120;
+  py=200;
   pz=ap.wz+dz*(ap.len/2+120);
   // Initial velocity aligned with runway
   const iSpd=pc.cruiseSpd*0.9;
   vx=-dx*iSpd; vy=-3; vz=-dz*iSpd;
-  pitch=-0.04; roll=0;
+  pitch=-0.06; roll=0;
   yaw=ap.hdg*Math.PI/180+Math.PI; // facing runway
-  throttle=0.4;
+  throttle=0.55;
   flaps=0.5;
   gearDown=false;
   onGround=false;
@@ -1244,10 +1371,10 @@ function update(dt){
 
   // Auto-trim : ramène doucement le roulis vers 0 et le tangage vers -0.03 (légèrement piqué) quand pas d'input
   if(!hasJoyInput && !keys['ArrowLeft'] && !keys['ArrowRight'] && !keys['KeyQ'] && !keys['KeyE']){
-    roll *= (1 - dt*1.2); // ailes à plat
+    roll *= (1 - dt*1.8); // ailes à plat
   }
   if(!hasJoyInput && !keys['ArrowUp'] && !keys['ArrowDown']){
-    pitch += (-0.03 - pitch)*dt*0.4; // tangage neutre léger
+    pitch += (-0.03 - pitch)*dt*0.25; // tangage neutre léger
   }
   if(keys['KeyA']) yaw-=yawRate*dt;
   if(keys['KeyD']) yaw+=yawRate*dt;
@@ -1399,7 +1526,7 @@ function showResult(){
 
   document.getElementById('rGrade').textContent=grade;
   document.getElementById('rGrade').className='grade '+grade;
-  document.getElementById('rTitle').textContent=title;
+  document.getElementById('rTitle').textContent=grade==='A'?'⭐ '+title+' ⭐':title;
   document.getElementById('rStats').innerHTML=`
     <div class="statRow"><span>Vitesse</span><span>${Math.round(kph)} km/h</span></div>
     <div class="statRow"><span>Taux descente</span><span>${Math.round(vs)} m/min</span></div>
