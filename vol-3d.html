@@ -759,7 +759,12 @@ function drawScene(){
   ctx.fillStyle=sky;
   ctx.fillRect(0,0,cv.width,cv.height);
 
-  // Nuages (rectangles 2D projetés)
+  buildView(); // DOIT être avant tout appel à proj()
+  drawTerrain();
+  drawAllAirports();
+  drawPAPI();
+
+  // Nuages (après buildView)
   const clouds=[
     {wx:200,wy:180,wz:-200,w:120,h:30},
     {wx:-300,wy:220,wz:100,w:160,h:25},
@@ -782,11 +787,6 @@ function drawScene(){
     ctx.globalAlpha=1;
     ctx.restore();
   }
-
-  buildView();
-  drawTerrain();
-  drawAllAirports();
-  drawPAPI();
 
   // Draw plane
   const pM=mMul(mMul(mT(px,py,pz),mRY(yaw)),mMul(mRX(pitch),mRZ(roll)));
