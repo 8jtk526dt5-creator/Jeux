@@ -2,11 +2,22 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Landing Simulator</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box;}
-body{background:#000;overflow:hidden;font-family:'Arial',sans-serif;touch-action:none;}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;position:fixed;overflow:hidden;}
+body{background:#000;font-family:-apple-system,'Helvetica Neue',Arial,sans-serif;
+  touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+  /* safe areas iPhone avec notch */
+  padding-top:env(safe-area-inset-top);
+  padding-bottom:env(safe-area-inset-bottom);
+  padding-left:env(safe-area-inset-left);
+  padding-right:env(safe-area-inset-right);
+}
 canvas{display:block;}
 #ui{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;}
 
@@ -199,11 +210,17 @@ const hc = document.getElementById('hud');
 const hx = hc.getContext('2d');
 
 function resize(){
-  cv.width = hc.width = window.innerWidth;
-  cv.height = hc.height = window.innerHeight;
+  // Sur iPhone, screen.width/height est plus stable que innerWidth/innerHeight
+  const W = window.innerWidth  || screen.width;
+  const H = window.innerHeight || screen.height;
+  cv.width  = hc.width  = W;
+  cv.height = hc.height = H;
 }
 resize();
 window.addEventListener('resize', resize);
+// iOS: empêche zoom/scroll sauf sur les zones de jeu (géré dans setupTouchControls)
+document.addEventListener('gesturestart',  e=>e.preventDefault(), {passive:false});
+document.addEventListener('gesturechange', e=>e.preventDefault(), {passive:false});
 
 // ─── GAME STATE ─────────────────────────────────────────────────
 let gameState = 'menu'; // menu|select|airport|flying|result
@@ -726,6 +743,7 @@ function drawPAPI(){
 
 // ─── SCENE DRAW ─────────────────────────────────────────────────
 function drawScene(){
+  if(gameState!=='flying'&&gameState!=='paused') return;
   // Sky gradient — coucher de soleil ou nuit
   const sky=ctx.createLinearGradient(0,0,0,cv.height);
   if(nightMode){
@@ -1341,8 +1359,9 @@ function initFlight(){
   onGround=false;
   crashed=false; landed=false;
   landSpd=0; landSinkRate=0; landAlign=0;
-  camX=px-(-dx)*45; camY=py+15; camZ=pz-(-dz)*45;
-  tarX=px; tarY=py-5; tarZ=pz;
+  // Caméra derrière l'avion (dx/dz = direction de la piste, l'avion vole en sens inverse donc -dx,-dz)
+  camX=px+dx*50; camY=py+20; camZ=pz+dz*50;
+  tarX=px; tarY=py; tarZ=pz;
 }
 
 // ─── PHYSICS UPDATE ─────────────────────────────────────────────
@@ -1475,17 +1494,20 @@ function update(dt){
   px+=vx*dt; py+=vy*dt; pz+=vz*dt;
   py=Math.max(0,py);
 
-  // Camera: closer and lower near ground so wheels are visible
+  // Caméra derrière l'avion — bx/bz = direction avant de l'avion
   const nearGround = py < 30;
-  const camDist = nearGround ? 32 : 50;
-  const camHeight = nearGround ? Math.max(6, py+6) : 18;
-  const tCamX=px-bx*camDist; const tCamY=py+camHeight; const tCamZ=pz-bz*camDist;
-  camX+=(tCamX-camX)*5*dt;
-  camY+=(tCamY-camY)*4*dt;
-  camZ+=(tCamZ-camZ)*5*dt;
-  tarX+=(px-tarX)*8*dt;
-  tarY+=((py-2)-tarY)*6*dt;
-  tarZ+=(pz-tarZ)*8*dt;
+  const camDist   = nearGround ? 30 : 48;
+  const camHeight = nearGround ? Math.max(8, py+10) : 20;
+  // La caméra se place DERRIÈRE l'avion : px - bx*dist
+  const tCamX = px - bx*camDist;
+  const tCamY = py + camHeight;
+  const tCamZ = pz - bz*camDist;
+  camX += (tCamX-camX)*6*dt;
+  camY += (tCamY-camY)*4*dt;
+  camZ += (tCamZ-camZ)*6*dt;
+  tarX += (px - tarX)*10*dt;
+  tarY += ((py+1) - tarY)*8*dt;
+  tarZ += (pz - tarZ)*10*dt;
 
   // Auto-crash: too far from airport
   const ap2=AIRPORTS[chosenAirport];
