@@ -382,12 +382,19 @@ function renderFaces(){
     ctx.beginPath();
     ctx.moveTo(f.pts[0][0],f.pts[0][1]);
     for(let i=1;i<f.pts.length;i++) ctx.lineTo(f.pts[i][0],f.pts[i][1]);
-    ctx.closePath();
-    ctx.fillStyle=f.col;
-    ctx.fill();
-    ctx.strokeStyle=f.col;
-    ctx.lineWidth=.5;
-    ctx.stroke();
+    if(f.isLine){
+      // Rendu en ligne (pour les portes d'approche)
+      ctx.strokeStyle=f.col;
+      ctx.lineWidth=f.lineW||1.5;
+      ctx.stroke();
+    } else {
+      ctx.closePath();
+      ctx.fillStyle=f.col;
+      ctx.fill();
+      ctx.strokeStyle=f.col;
+      ctx.lineWidth=.5;
+      ctx.stroke();
+    }
   }
   faces=[];
 }
@@ -713,6 +720,58 @@ function drawAirport(ap, isActive){
   }
 }
 
+// ─── APPROACH GATES (portes lumineuses 3D guidant vers la piste) ──
+function drawApproachGates(){
+  const ap=AIRPORTS[chosenAirport];
+  const dist=Math.sqrt((px-ap.wx)**2+(pz-ap.wz)**2);
+  if(dist>500) return; // Visibles seulement en approche
+  const ang=ap.hdg*Math.PI/180;
+  const dx=Math.sin(ang), dz=Math.cos(ang);
+  const nx=-dz, nz=dx;
+  // Dessiner 3 portes sur le couloir d'approche (3°)
+  const gateDists=[120,200,300]; // Distance devant le seuil (en unités monde)
+  const gateWidth=25; // Demi-largeur de la porte
+  for(let g=0;g<gateDists.length;g++){
+    const gd=gateDists[g];
+    if(gd>dist+50) continue; // Ne pas afficher les portes derrière nous
+    const idealH=gd*Math.tan(3*Math.PI/180); // Altitude idéale à cette distance
+    // Centre de la porte (sur l'axe d'approche)
+    const gwx=ap.wx-dx*gd, gwz=ap.wz-dz*gd;
+    // Couleur selon si on est dans le corridor ou non
+    const myIdealH=dist*Math.tan(3*Math.PI/180);
+    const gsOk=Math.abs(py-myIdealH)<8;
+    const locOk=Math.abs(calcLocalizerErr())<8;
+    const inCorridor=gsOk&&locOk;
+    const alpha=inCorridor?0.9:0.5;
+    const r=inCorridor?0:255, gr=inCorridor?220:120, b=inCorridor?80:0;
+    // 4 coins de la porte
+    const ptL=proj(gwx-nx*gateWidth, idealH,          gwz-nz*gateWidth);
+    const ptR=proj(gwx+nx*gateWidth, idealH,          gwz+nz*gateWidth);
+    const ptLt=proj(gwx-nx*gateWidth, idealH+gateWidth*0.6, gwz-nz*gateWidth);
+    const ptRt=proj(gwx+nx*gateWidth, idealH+gateWidth*0.6, gwz+nz*gateWidth);
+    if(!ptL||!ptR||!ptLt||!ptRt) continue;
+    if(ptL[2]<0.01||ptR[2]<0.01) continue;
+    const depth=( ptL[2]+ptR[2]+ptLt[2]+ptRt[2])/4;
+    // Cadre de la porte (4 segments)
+    const col=`rgba(${r},${gr},${b},${alpha})`;
+    // Côté gauche
+    faces.push({pts:[ptL,ptLt,ptLt,ptL],col,depth,isLine:true,lineW:2.5-g*0.5});
+    // Côté droit
+    faces.push({pts:[ptR,ptRt,ptRt,ptR],col,depth,isLine:true,lineW:2.5-g*0.5});
+    // Sommet
+    faces.push({pts:[ptLt,ptRt,ptRt,ptLt],col,depth,isLine:true,lineW:2.5-g*0.5});
+    // Sol (optionnel, léger)
+    faces.push({pts:[ptL,ptR,ptR,ptL],col:`rgba(${r},${gr},${b},${alpha*0.4})`,depth,isLine:true,lineW:1});
+    // Lumières aux coins (petits carrés)
+    for(const pt of[ptL,ptR,ptLt,ptRt]){
+      const sz=Math.max(2,5/(pt[2]||1));
+      faces.push({pts:[[pt[0]-sz,pt[1]-sz],[pt[0]+sz,pt[1]-sz],
+                        [pt[0]+sz,pt[1]+sz],[pt[0]-sz,pt[1]+sz]],
+                  col:`rgba(${r},${gr},${b},1)`,depth:depth-0.01});
+    }
+  }
+}
+
 // PAPI lights (ILS glidepath indicator)
 function drawPAPI(){
   const ap=AIRPORTS[chosenAirport];
@@ -763,6 +822,7 @@ function drawScene(){
   drawTerrain();
   drawAllAirports();
   drawPAPI();
+  drawApproachGates();
 
   // Nuages (après buildView)
   const clouds=[
@@ -816,96 +876,148 @@ function drawHUD(){
   const vs=vy*60; // vertical speed m/min
   const alt=py*3; // altitude in metres (approx)
   const ap=AIRPORTS[chosenAirport];
-  const ang=ap.hdg*Math.PI/180;
   const dist=Math.sqrt((px-ap.wx)**2+(pz-ap.wz)**2);
 
-  // ── TOP CENTER: Compass ──────────────────────────────────────
-  const cx=W/2, cy=55, cr=50;
-  hx.save();
-  hx.translate(cx,cy);
-  // ring
-  hx.beginPath(); hx.arc(0,0,cr,0,Math.PI*2);
-  hx.fillStyle='#0006'; hx.fill();
-  hx.strokeStyle='#4af'; hx.lineWidth=1.5; hx.stroke();
-  // heading indicator
-  hx.rotate(-yaw);
-  const dirs=['N','NE','E','SE','S','SO','O','NO'];
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;
-    const tx2=Math.sin(a)*cr*0.8, ty2=-Math.cos(a)*cr*0.8;
-    hx.fillStyle=i===0?'#f44':'#fff';
-    hx.font=`bold ${i%2===0?13:9}px Arial`;
-    hx.textAlign='center'; hx.textBaseline='middle';
-    hx.fillText(dirs[i],tx2,ty2);
+  // Calculs communs
+  const distKm=(dist*0.5).toFixed(1);
+  const approachSpd = Math.round(pc.stallSpd*6*1.3);
+  const gsErr=calcGSErr();
+  const locErr=calcLocalizerErr();
+  const trainOut=(gearDown||(py<50));
+  const vrefOk = kph >= approachSpd-20 && kph <= approachSpd+40;
+  const onApproach = dist < 300;
+  const onFinal = dist < 80;
+  const now2=performance.now();
+  const blink=Math.floor(now2/400)%2===0;
+
+  // ── TOP BAR ──────────────────────────────────────────────────
+  hx.fillStyle='#000c'; hx.fillRect(0,0,W,62);
+  // Destination + distance
+  hx.font='bold 14px Arial'; hx.textAlign='left'; hx.fillStyle='#7cf';
+  hx.fillText('✈ '+ap.name,12,20);
+  hx.fillStyle='#fff'; hx.font='13px Arial';
+  hx.fillText(distKm+' km',12,38);
+  // Vref speed pill
+  const vrefCol=vrefOk?'#4f4':kph<approachSpd-20?'#f44':'#fa0';
+  hx.fillStyle=vrefCol+'30'; hx.fillRect(10,42,110,16);
+  hx.fillStyle=vrefCol; hx.font='bold 11px Arial';
+  hx.fillText('Vref '+approachSpd+' km/h',14,54);
+
+  // Phase de vol (centre haut)
+  let phase,phaseCol;
+  if(py>500){phase='En route';phaseCol='#9cf';}
+  else if(dist>300){phase='Navigation';phaseCol='#9cf';}
+  else if(dist>80){phase='Approche';phaseCol='#fa0';}
+  else if(py>8){phase='Finale';phaseCol='#f80';}
+  else{phase='Atterrissage';phaseCol='#4f4';}
+  hx.fillStyle=phaseCol+'40'; hx.fillRect(W/2-60,4,120,22);
+  hx.strokeStyle=phaseCol; hx.lineWidth=1; hx.strokeRect(W/2-60,4,120,22);
+  hx.fillStyle=phaseCol; hx.font='bold 13px Arial'; hx.textAlign='center';
+  hx.fillText(phase,W/2,19);
+
+  // Train + volets (droite)
+  hx.textAlign='right';
+  hx.fillStyle=trainOut?'#4f4':'#fa0';
+  hx.font='bold 12px Arial';
+  hx.fillText(trainOut?'▼ TRAIN':'▲ RENTRÉ',W-10,20);
+  hx.fillStyle='#9cf'; hx.font='11px Arial';
+  hx.fillText('Volets '+Math.round(flaps*40)+'°',W-10,38);
+  // Gear warning pill
+  if(!trainOut && py<120){
+    const gc=blink?'#f33':'#f55';
+    hx.fillStyle=gc+'50'; hx.fillRect(W-130,42,120,16);
+    hx.fillStyle=gc; hx.font='bold 11px Arial';
+    hx.fillText('⚙ SORTEZ LE TRAIN',W-12,54);
   }
-  // tick marks
-  for(let i=0;i<36;i++){
-    const a=i*Math.PI/18;
-    const inner=(i%3===0)?cr*0.75:cr*0.85;
-    hx.beginPath();
-    hx.moveTo(Math.sin(a)*inner,-Math.cos(a)*inner);
-    hx.lineTo(Math.sin(a)*cr,-Math.cos(a)*cr);
-    hx.strokeStyle='#aef'; hx.lineWidth=i%3===0?1.5:.7; hx.stroke();
-  }
-  hx.restore();
-  // airplane icon
-  hx.save(); hx.translate(cx,cy);
-  hx.fillStyle='#ff0'; hx.font='16px Arial';
-  hx.textAlign='center'; hx.textBaseline='middle';
-  hx.fillText('✈',0,0); hx.restore();
-  // heading value
-  const hdgDeg=((yaw*180/Math.PI)%360+360)%360;
-  hx.fillStyle='#fff'; hx.font='bold 13px Arial';
-  hx.textAlign='center';
-  hx.fillText(Math.round(hdgDeg)+'°',cx,cy+cr+16);
 
   // ── LEFT: Speed tape ────────────────────────────────────────
   const sx=20, sy=H/2-120, sw=70, sh=240;
-  hx.fillStyle='#0007'; hx.fillRect(sx,sy,sw,sh);
+  hx.fillStyle='#0008'; hx.fillRect(sx,sy,sw,sh);
   hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(sx,sy,sw,sh);
-  hx.fillStyle='#fff'; hx.font='bold 22px Arial';
+  // Speed ticks
+  for(let v=0;v<=300;v+=50){
+    const tyT=sy+sh/2-(v-kph)*sh/200;
+    if(tyT<sy||tyT>sy+sh) continue;
+    hx.strokeStyle='#4af6'; hx.lineWidth=1;
+    hx.beginPath(); hx.moveTo(sx,tyT); hx.lineTo(sx+15,tyT); hx.stroke();
+    hx.fillStyle='#9cf'; hx.font='9px Arial'; hx.textAlign='left';
+    hx.fillText(v,sx+2,tyT-2);
+  }
+  // Vref line
+  const vrefY=sy+sh/2-(approachSpd-kph)*sh/200;
+  if(vrefY>=sy&&vrefY<=sy+sh){
+    hx.strokeStyle='#4f4'; hx.lineWidth=1.5; hx.setLineDash([4,3]);
+    hx.beginPath(); hx.moveTo(sx,vrefY); hx.lineTo(sx+sw,vrefY); hx.stroke();
+    hx.setLineDash([]);
+  }
+  hx.fillStyle='#fff'; hx.font='bold 24px Arial';
   hx.textAlign='center';
-  hx.fillText(Math.round(kph),sx+sw/2,sy+sh/2);
+  hx.fillText(Math.round(kph),sx+sw/2,sy+sh/2+8);
   hx.font='11px Arial'; hx.fillStyle='#9cf';
-  hx.fillText('km/h',sx+sw/2,sy+sh/2+18);
+  hx.fillText('km/h',sx+sw/2,sy+sh/2+24);
   hx.fillStyle='#ff0'; hx.font='bold 11px Arial';
   hx.fillText('SPD',sx+sw/2,sy+15);
-  // Stall warning
+  // Stall warning band
   if(kph<pc.stallSpd*6+20 && py>5){
     hx.fillStyle='rgba(255,50,50,0.85)'; hx.fillRect(sx,sy,sw,28);
     hx.fillStyle='#fff'; hx.font='bold 11px Arial';
-    hx.fillText('⚠ DÉCROCH',sx+sw/2,sy+14);
+    hx.textAlign='center'; hx.fillText('⚠ DÉCROCH',sx+sw/2,sy+14);
   }
 
   // ── RIGHT: Altitude tape ─────────────────────────────────────
   const ax=W-90, ay=H/2-120, aw=70, ah=240;
-  hx.fillStyle='#0007'; hx.fillRect(ax,ay,aw,ah);
+  hx.fillStyle='#0008'; hx.fillRect(ax,ay,aw,ah);
   hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(ax,ay,aw,ah);
-  hx.fillStyle='#fff'; hx.font='bold 22px Arial';
+  // Alt ticks
+  for(let a2=0;a2<=3000;a2+=200){
+    const tyA=ay+ah/2-(a2-alt)*ah/800;
+    if(tyA<ay||tyA>ay+ah) continue;
+    hx.strokeStyle='#4af6'; hx.lineWidth=1;
+    hx.beginPath(); hx.moveTo(ax+aw-15,tyA); hx.lineTo(ax+aw,tyA); hx.stroke();
+    hx.fillStyle='#9cf'; hx.font='9px Arial'; hx.textAlign='right';
+    hx.fillText(a2,ax+aw-2,tyA-2);
+  }
+  hx.fillStyle='#fff'; hx.font='bold 24px Arial';
   hx.textAlign='center';
-  hx.fillText(Math.round(alt),ax+aw/2,ay+ah/2);
+  hx.fillText(Math.round(alt),ax+aw/2,ay+ah/2+8);
   hx.font='11px Arial'; hx.fillStyle='#9cf';
-  hx.fillText('m',ax+aw/2,ay+ah/2+18);
+  hx.fillText('m',ax+aw/2,ay+ah/2+24);
   hx.fillStyle='#ff0'; hx.font='bold 11px Arial';
   hx.fillText('ALT',ax+aw/2,ay+15);
+
+  // ── BARRE GLIDESLOPE (bord droit) ────────────────────────────
+  if(onApproach){
+    const gbX=W-14, gbY=H/2-80, gbH=160;
+    hx.fillStyle='#0008'; hx.fillRect(gbX-6,gbY,12,gbH);
+    hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(gbX-6,gbY,12,gbH);
+    // Centre = pente parfaite 3°
+    const gsClamp=Math.max(-8,Math.min(8,gsErr));
+    const gsPx=gbY+gbH/2+gsClamp*(gbH/16);
+    // Zone verte centrale
+    hx.fillStyle='#4f440'; hx.fillRect(gbX-5,gbY+gbH/2-12,10,24);
+    hx.strokeStyle='#4f4'; hx.lineWidth=1; hx.strokeRect(gbX-5,gbY+gbH/2-12,10,24);
+    // Curseur
+    const gsCol=Math.abs(gsErr)<3?'#4f4':Math.abs(gsErr)<8?'#fa0':'#f44';
+    hx.fillStyle=gsCol;
+    hx.beginPath(); hx.moveTo(gbX-9,gsPx); hx.lineTo(gbX-5,gsPx-6); hx.lineTo(gbX-5,gsPx+6); hx.closePath(); hx.fill();
+    // Labels
+    hx.fillStyle='#4f4'; hx.font='8px Arial'; hx.textAlign='center';
+    hx.fillText('▲',gbX,gbY+10); hx.fillText('▼',gbX,gbY+gbH-4);
+    hx.fillText('GS',gbX,gbY-5);
+  }
 
   // ── BOTTOM LEFT: Artificial Horizon ─────────────────────────
   const ahx=80, ahy=H-120, ahr=55;
   hx.save();
   hx.translate(ahx,ahy);
   hx.beginPath(); hx.arc(0,0,ahr,0,Math.PI*2); hx.clip();
-  // Sky
   hx.save(); hx.rotate(-roll);
   const skyC=hx.createLinearGradient(0,-ahr-pitch*ahr*5,0,ahr-pitch*ahr*5);
   skyC.addColorStop(0,'#1a6aaa'); skyC.addColorStop(1,'#4aaae0');
   hx.fillStyle=skyC; hx.fillRect(-ahr,-ahr-pitch*ahr*5,ahr*2,ahr*2);
-  // Ground
   hx.fillStyle='#5a3a10'; hx.fillRect(-ahr,-pitch*ahr*5,ahr*2,ahr*2);
-  // Horizon line
   hx.strokeStyle='#fff'; hx.lineWidth=2;
-  hx.beginPath(); hx.moveTo(-ahr,-pitch*ahr*5); hx.lineTo(ahr,-pitch*ahr*5);
-  hx.stroke();
-  // Pitch ladder
+  hx.beginPath(); hx.moveTo(-ahr,-pitch*ahr*5); hx.lineTo(ahr,-pitch*ahr*5); hx.stroke();
   for(let p=-3;p<=3;p++){
     if(p===0) continue;
     const py2=-pitch*ahr*5-p*ahr*0.3;
@@ -913,9 +1025,16 @@ function drawHUD(){
     hx.beginPath(); hx.moveTo(-20,py2); hx.lineTo(20,py2); hx.stroke();
   }
   hx.restore();
-  // Ring
   hx.beginPath(); hx.arc(0,0,ahr,0,Math.PI*2);
   hx.strokeStyle='#4af'; hx.lineWidth=2; hx.stroke();
+  // FPV (Flight Path Vector) — où l'avion va réellement
+  const fpvYoff = -vy/spd*ahr*2.5;
+  const fpvXoff = 0;
+  hx.strokeStyle='#0f0'; hx.lineWidth=1.5;
+  hx.beginPath(); hx.arc(fpvXoff,fpvYoff,8,0,Math.PI*2); hx.stroke();
+  hx.beginPath(); hx.moveTo(fpvXoff-14,fpvYoff); hx.lineTo(fpvXoff-8,fpvYoff); hx.stroke();
+  hx.beginPath(); hx.moveTo(fpvXoff+8,fpvYoff); hx.lineTo(fpvXoff+14,fpvYoff); hx.stroke();
+  hx.beginPath(); hx.moveTo(fpvXoff,fpvYoff-8); hx.lineTo(fpvXoff,fpvYoff-14); hx.stroke();
   // Aircraft symbol
   hx.strokeStyle='#ff0'; hx.lineWidth=2;
   hx.beginPath(); hx.moveTo(-25,0); hx.lineTo(-10,0); hx.lineTo(0,5); hx.lineTo(10,0); hx.lineTo(25,0); hx.stroke();
@@ -923,42 +1042,34 @@ function drawHUD(){
   hx.fillStyle='#ff0'; hx.font='bold 10px Arial';
   hx.textAlign='center'; hx.fillText('HORIZON',ahx,ahy+ahr+14);
 
-  // ── BOTTOM CENTER: ILS / Approach ───────────────────────────
-  const ilsX=W/2, ilsY=H-80;
-  hx.fillStyle='#0007'; hx.fillRect(ilsX-70,ilsY-30,140,60);
-  hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(ilsX-70,ilsY-30,140,60);
-  // Localizer (horizontal deviation)
-  const locErrILS=calcLocalizerErr();
-  const gsErrILS=calcGSErr();
-  hx.strokeStyle='#4af'; hx.lineWidth=1;
-  hx.beginPath(); hx.moveTo(ilsX-50,ilsY); hx.lineTo(ilsX+50,ilsY); hx.stroke();
-  hx.beginPath(); hx.moveTo(ilsX,ilsY-20); hx.lineTo(ilsX,ilsY+20); hx.stroke();
-  hx.fillStyle='#ff0';
-  hx.beginPath(); hx.arc(ilsX+Math.max(-40,Math.min(40,locErrILS*20)),ilsY,6,0,Math.PI*2); hx.fill();
-  hx.fillStyle='#f80';
-  hx.beginPath(); hx.arc(ilsX+58,ilsY+Math.max(-20,Math.min(20,-gsErrILS*10)),5,0,Math.PI*2); hx.fill();
-  hx.fillStyle='#9cf'; hx.font='10px Arial'; hx.textAlign='center';
-  hx.fillText('ILS',ilsX,ilsY+40);
-
   // ── BOTTOM RIGHT: Minimap ────────────────────────────────────
   const mmW=120, mmH=100, mmX=W-mmW-10, mmY=H-mmH-10;
   hx.fillStyle='#0009'; hx.fillRect(mmX,mmY,mmW,mmH);
   hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(mmX,mmY,mmW,mmH);
-  // Map scale: 1 unit = 0.1px
   const mmScale=0.07;
   const mmCX=mmX+mmW/2, mmCY=mmY+mmH/2;
-  // Airports
+  // Trajectory line on minimap
+  const mmFwd = 15;
+  const mmFX=mmCX+Math.sin(yaw)*mmFwd, mmFY=mmCY-Math.cos(yaw)*mmFwd;
+  hx.strokeStyle='#ff06'; hx.lineWidth=1; hx.setLineDash([3,3]);
+  hx.beginPath(); hx.moveTo(mmCX,mmCY); hx.lineTo(mmFX,mmFY); hx.stroke();
+  hx.setLineDash([]);
   for(const ap2 of AIRPORTS){
     const mapX=mmCX+(ap2.wx-px)*mmScale;
     const mapY=mmCY+(ap2.wz-pz)*mmScale;
     if(mapX>=mmX&&mapX<=mmX+mmW&&mapY>=mmY&&mapY<=mmY+mmH){
       hx.fillStyle=ap2===AIRPORTS[chosenAirport]?'#4f4':'#aaa';
       hx.fillRect(mapX-5,mapY-2,10,4);
+      if(ap2===AIRPORTS[chosenAirport]){
+        // Runway heading line on minimap
+        const rhdg=ap2.hdg*Math.PI/180;
+        hx.strokeStyle='#4f4'; hx.lineWidth=1;
+        hx.beginPath(); hx.moveTo(mapX-Math.sin(rhdg)*8,mapY+Math.cos(rhdg)*8);
+        hx.lineTo(mapX+Math.sin(rhdg)*8,mapY-Math.cos(rhdg)*8); hx.stroke();
+      }
     }
   }
-  // Player
-  hx.save(); hx.translate(mmCX,mmCY);
-  hx.rotate(yaw);
+  hx.save(); hx.translate(mmCX,mmCY); hx.rotate(yaw);
   hx.fillStyle='#ff0';
   hx.beginPath(); hx.moveTo(0,-6); hx.lineTo(4,4); hx.lineTo(0,2); hx.lineTo(-4,4); hx.closePath();
   hx.fill(); hx.restore();
@@ -969,13 +1080,19 @@ function drawHUD(){
   const vsX=W-170, vsY=H/2-60;
   hx.fillStyle='#0007'; hx.fillRect(vsX,vsY,80,120);
   hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(vsX,vsY,80,120);
-  hx.fillStyle=vs<-300?'#f44':'#fff';
-  hx.font='bold 16px Arial'; hx.textAlign='center';
+  const vsCol=vs<-500?'#f44':vs<-300?'#fa0':'#fff';
+  hx.fillStyle=vsCol; hx.font='bold 16px Arial'; hx.textAlign='center';
   hx.fillText(Math.round(vs),vsX+40,vsY+65);
   hx.font='9px Arial'; hx.fillStyle='#9cf';
   hx.fillText('m/min',vsX+40,vsY+80);
   hx.fillStyle='#ff0'; hx.font='bold 10px Arial';
   hx.fillText('V/S',vsX+40,vsY+15);
+  // VSI needle bar
+  const vsiBar=Math.max(-1,Math.min(1,vs/600));
+  const vsiCol=Math.abs(vs)>400?'#f44':'#4af';
+  hx.fillStyle=vsiCol+'80';
+  if(vsiBar<0) hx.fillRect(vsX+37,vsY+60+vsiBar*40,6,Math.abs(vsiBar)*40);
+  else hx.fillRect(vsX+37,vsY+60-vsiBar*40,6,vsiBar*40);
 
   // ── Gear indicator ───────────────────────────────────────────
   const gFrac=gearDown?1:Math.max(0,1-(py-10)/6);
@@ -997,108 +1114,131 @@ function drawHUD(){
   // Flaps indicator
   const fpX=20, fpY=H/2+128, fpW=70, fpH=16;
   hx.fillStyle='#0007'; hx.fillRect(fpX,fpY,fpW,fpH);
-  hx.fillStyle='#4af';
-  hx.fillRect(fpX,fpY,fpW*flaps,fpH);
+  hx.fillStyle='#4af'; hx.fillRect(fpX,fpY,fpW*flaps,fpH);
   hx.strokeStyle='#4af'; hx.lineWidth=1; hx.strokeRect(fpX,fpY,fpW,fpH);
   hx.fillStyle='#fff'; hx.font='9px Arial'; hx.textAlign='center';
   hx.fillText('VOLETS '+Math.round(flaps*40)+'°',fpX+fpW/2,fpY+11);
-
-  // ── Calculs d'approche ───────────────────────────────────────
-  const distKm=(dist*0.5).toFixed(1);
-  const approachSpd = Math.round(pc.stallSpd*6*1.3); // Vref
-  const gsErr=calcGSErr();
-  const locErr=calcLocalizerErr();
-  const trainOut=(gearDown||(py<50));
-  const vrefOk = kph >= approachSpd-20 && kph <= approachSpd+40;
-  const onApproach = dist < 300;
-
-  // ── TOP BAR ──────────────────────────────────────────────────
-  hx.fillStyle='#000a'; hx.fillRect(0,0,W,58);
-  // Destination + distance
-  hx.font='bold 13px Arial'; hx.textAlign='left'; hx.fillStyle='#7cf';
-  hx.fillText('✈ '+ap.name,12,18);
-  hx.fillStyle='#fff'; hx.font='12px Arial';
-  hx.fillText(distKm+' km',12,34);
-  // Vref
-  hx.fillStyle=vrefOk?'#4f4':'#fa0';
-  hx.font='bold 11px Arial';
-  hx.fillText('Vref '+approachSpd+' km/h',12,50);
-  // Volets
-  hx.textAlign='right'; hx.fillStyle='#9cf'; hx.font='11px Arial';
-  hx.fillText('VOLETS '+Math.round(flaps*40)+'°',W-12,18);
-  // Train
-  hx.fillStyle=trainOut?'#4f4':'#fa0';
-  hx.font='bold 11px Arial';
-  hx.fillText(trainOut?'▼ TRAIN SORTI':'▲ TRAIN RENTRÉ',W-12,34);
-  // Phase de vol
-  const phase = py>500?'En route':py>150?'Descente':py>50?'Approche finale':'Très bas';
-  hx.fillStyle='#9cf'; hx.font='10px Arial';
-  hx.fillText(phase,W-12,50);
 
   // ── BOUSSOLE GUIDAGE (si loin de la piste) ───────────────────
   if(dist>30){
     const toApX=ap.wx-px, toApZ=ap.wz-pz;
     const toApAngle=Math.atan2(toApX,toApZ);
     const relAngle=toApAngle-yaw;
-    // Cadran de direction centré
-    const gx=W/2, gy=200, gr=38;
-    hx.fillStyle='#0008'; hx.beginPath(); hx.arc(gx,gy,gr+4,0,Math.PI*2); hx.fill();
-    hx.strokeStyle='#4af'; hx.lineWidth=1.5;
-    hx.beginPath(); hx.arc(gx,gy,gr,0,Math.PI*2); hx.stroke();
-    // Flèche vers la piste
-    hx.save(); hx.translate(gx,gy); hx.rotate(relAngle);
-    hx.fillStyle='#ff0';
-    hx.beginPath();
-    hx.moveTo(0,-gr+5); hx.lineTo(9,gr*0.3); hx.lineTo(3,gr*0.1);
-    hx.lineTo(3,gr-5);  hx.lineTo(-3,gr-5); hx.lineTo(-3,gr*0.1);
-    hx.lineTo(-9,gr*0.3); hx.closePath();
-    hx.fill();
-    hx.strokeStyle='#a80'; hx.lineWidth=1; hx.stroke();
-    hx.restore();
-    // Label
-    hx.fillStyle='#ff0'; hx.font='bold 10px Arial'; hx.textAlign='center';
-    hx.fillText('PISTE',gx,gy+gr+14);
-    // Déviation latérale si en approche
-    if(onApproach){
-      const devPx=Math.max(-30,Math.min(30,-locErr*1.8));
-      hx.fillStyle=Math.abs(locErr)<5?'#4f4':'#fa0';
-      hx.font='11px Arial';
-      hx.fillText(locErr>5?'◄ Virez gauche':locErr<-5?'Virez droite ►':'Aligné ✓',gx,gy-gr-6);
+    // Cadran plus grand et plus visible
+    const gx=W/2, gy=H/2-40, gr=48;
+    // Only show when not in final approach (ILS takes over)
+    if(!onFinal){
+      hx.fillStyle='#0009'; hx.beginPath(); hx.arc(gx,gy,gr+5,0,Math.PI*2); hx.fill();
+      hx.strokeStyle='#4af'; hx.lineWidth=2;
+      hx.beginPath(); hx.arc(gx,gy,gr,0,Math.PI*2); hx.stroke();
+      // Cardinal ticks
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2;
+        hx.strokeStyle='#4af8'; hx.lineWidth=1;
+        hx.beginPath();
+        hx.moveTo(gx+Math.sin(a-relAngle)*(gr-8),gy-Math.cos(a-relAngle)*(gr-8));
+        hx.lineTo(gx+Math.sin(a-relAngle)*gr,gy-Math.cos(a-relAngle)*gr);
+        hx.stroke();
+      }
+      // Runway direction line
+      const rhdg=ap.hdg*Math.PI/180;
+      const rwRelAngle=rhdg-yaw;
+      hx.strokeStyle='#4f4'; hx.lineWidth=2; hx.setLineDash([4,4]);
+      hx.beginPath();
+      hx.moveTo(gx+Math.sin(rwRelAngle)*(gr-5),gy-Math.cos(rwRelAngle)*(gr-5));
+      hx.lineTo(gx-Math.sin(rwRelAngle)*(gr-5),gy+Math.cos(rwRelAngle)*(gr-5));
+      hx.stroke(); hx.setLineDash([]);
+      // Arrow to airport
+      hx.save(); hx.translate(gx,gy); hx.rotate(relAngle);
+      hx.fillStyle='#ff0';
+      hx.beginPath();
+      hx.moveTo(0,-gr+6); hx.lineTo(10,gr*0.3); hx.lineTo(4,gr*0.1);
+      hx.lineTo(4,gr-6);  hx.lineTo(-4,gr-6); hx.lineTo(-4,gr*0.1);
+      hx.lineTo(-10,gr*0.3); hx.closePath();
+      hx.fill(); hx.strokeStyle='#a80'; hx.lineWidth=1; hx.stroke();
+      hx.restore();
+      // Distance label
+      hx.fillStyle='#ff0'; hx.font='bold 11px Arial'; hx.textAlign='center';
+      hx.fillText(distKm+' km',gx,gy+gr+16);
+      hx.fillStyle='#9cf'; hx.font='10px Arial';
+      hx.fillText('PISTE',gx,gy-gr-7);
+      // Lateral deviation text when on approach
+      if(onApproach){
+        const locCol=Math.abs(locErr)<5?'#4f4':'#fa0';
+        hx.fillStyle=locCol+'40'; hx.fillRect(gx-70,gy-gr-30,140,20);
+        hx.fillStyle=locCol; hx.font='bold 12px Arial';
+        hx.fillText(locErr>5?'◄ Virez gauche':locErr<-5?'Virez droite ►':'✓ Aligné',gx,gy-gr-16);
+      }
     }
   }
 
-  // ── BARRE ILS AMÉLIORÉE (en approche proche) ─────────────────
+  // ── ILS GRANDE (finale) ───────────────────────────────────────
   if(onApproach){
-    const ilsX=W/2, ilsY=H-75;
-    // Fond
-    hx.fillStyle='#000a'; hx.fillRect(ilsX-80,ilsY-38,160,76);
-    hx.strokeStyle='#4af'; hx.lineWidth=1.5; hx.strokeRect(ilsX-80,ilsY-38,160,76);
-    hx.fillStyle='#9cf'; hx.font='bold 10px Arial'; hx.textAlign='center';
-    hx.fillText('ILS',ilsX,ilsY-24);
-    // Axes
+    const ilsX=W/2, ilsY=H-85;
+    const ilsW=180, ilsH=90;
+    hx.fillStyle='#000c'; hx.fillRect(ilsX-ilsW/2,ilsY-ilsH/2,ilsW,ilsH);
+    hx.strokeStyle='#4af'; hx.lineWidth=1.5; hx.strokeRect(ilsX-ilsW/2,ilsY-ilsH/2,ilsW,ilsH);
+    // ILS label
+    hx.fillStyle='#9cf'; hx.font='bold 11px Arial'; hx.textAlign='center';
+    hx.fillText('ILS',ilsX,ilsY-ilsH/2+13);
+    // Cross axes
     hx.strokeStyle='#4af5'; hx.lineWidth=1;
-    hx.beginPath(); hx.moveTo(ilsX-55,ilsY); hx.lineTo(ilsX+55,ilsY); hx.stroke();
-    hx.beginPath(); hx.moveTo(ilsX,ilsY-26); hx.lineTo(ilsX,ilsY+26); hx.stroke();
-    // Points de référence (diamonds)
+    hx.beginPath(); hx.moveTo(ilsX-70,ilsY); hx.lineTo(ilsX+70,ilsY); hx.stroke();
+    hx.beginPath(); hx.moveTo(ilsX,ilsY-ilsH/2+18); hx.lineTo(ilsX,ilsY+ilsH/2-8); hx.stroke();
+    // Reference diamonds on localizer
     for(let d of[-2,-1,1,2]){
-      hx.strokeStyle='#4af8'; hx.lineWidth=1;
-      hx.beginPath(); hx.arc(ilsX+d*22,ilsY,3,0,Math.PI*2); hx.stroke();
-      hx.beginPath(); hx.arc(ilsX+65,ilsY+d*11,3,0,Math.PI*2); hx.stroke();
+      hx.strokeStyle='#4af9'; hx.lineWidth=1;
+      hx.save(); hx.translate(ilsX+d*22,ilsY); hx.rotate(Math.PI/4);
+      hx.strokeRect(-3,-3,6,6); hx.restore();
     }
-    // Curseur localizer (horizontal) — jaune
-    const lxCur=Math.max(-52,Math.min(52,-locErr*2.2));
-    hx.fillStyle=Math.abs(locErr)<3?'#4f4':'#ff0';
-    hx.beginPath(); hx.arc(ilsX+lxCur,ilsY,7,0,Math.PI*2); hx.fill();
-    hx.strokeStyle='#000'; hx.lineWidth=1; hx.stroke();
-    // Curseur glide slope (vertical) — orange
-    const gsCur=Math.max(-24,Math.min(24,gsErr*2.0));
-    hx.fillStyle=Math.abs(gsErr)<2?'#4f4':'#f80';
-    hx.beginPath(); hx.arc(ilsX+65,ilsY+gsCur,6,0,Math.PI*2); hx.fill();
-    hx.strokeStyle='#000'; hx.lineWidth=1; hx.stroke();
-    // Texte déviation
-    hx.fillStyle='#9cf'; hx.font='9px Arial'; hx.textAlign='center';
-    hx.fillText('LOC: '+(locErr>0?'+':'')+locErr.toFixed(1),ilsX,ilsY+40);
-    hx.fillText('GS: '+(gsErr>0?'+':'')+gsErr.toFixed(0)+'m',ilsX+65,ilsY+40);
+    // Reference diamonds on glideslope (vertical axis on right)
+    for(let d of[-1,1]){
+      hx.save(); hx.translate(ilsX+72,ilsY+d*14); hx.rotate(Math.PI/4);
+      hx.strokeRect(-3,-3,6,6); hx.restore();
+    }
+    // Localizer cursor
+    const lxCur=Math.max(-60,Math.min(60,-locErr*3.0));
+    const locCol=Math.abs(locErr)<2?'#4f4':Math.abs(locErr)<6?'#ff0':'#f44';
+    hx.fillStyle=locCol;
+    hx.beginPath(); hx.arc(ilsX+lxCur,ilsY,9,0,Math.PI*2); hx.fill();
+    hx.strokeStyle='#000'; hx.lineWidth=1.5; hx.stroke();
+    // Glideslope cursor (vertical, right side)
+    const gsCur=Math.max(-28,Math.min(28,gsErr*2.2));
+    const gsCol2=Math.abs(gsErr)<2?'#4f4':Math.abs(gsErr)<6?'#f80':'#f44';
+    hx.fillStyle=gsCol2;
+    hx.beginPath(); hx.arc(ilsX+72,ilsY+gsCur,8,0,Math.PI*2); hx.fill();
+    hx.strokeStyle='#000'; hx.lineWidth=1.5; hx.stroke();
+    // Status text under ILS
+    hx.font='10px Arial'; hx.textAlign='center';
+    hx.fillStyle=locCol;
+    const locTxt=Math.abs(locErr)<2?'✓ LOC':locErr>0?'◄ Gauche':'Droite ►';
+    hx.fillText(locTxt,ilsX-20,ilsY+ilsH/2-5);
+    hx.fillStyle=gsCol2;
+    const gsTxt=Math.abs(gsErr)<2?'✓ GS':gsErr>0?'▲ Haut':'▼ Bas';
+    hx.fillText(gsTxt,ilsX+52,ilsY+ilsH/2-5);
+  }
+
+  // ── CORRECTIONS D'APPROCHE (pillules colorées, centre-bas) ───
+  if(onApproach && py>8 && !onFinal){
+    const pills=[];
+    if(!vrefOk) pills.push({t:kph<approachSpd?'↑ GAZ':'↓ Réduit',c:kph<approachSpd?'#f44':'#fa0'});
+    if(gsErr>5) pills.push({t:'↓ Descente',c:'#fa0'});
+    else if(gsErr<-5) pills.push({t:'↑ Remonte',c:'#f44'});
+    else pills.push({t:'✓ Pente 3°',c:'#4f4'});
+    if(Math.abs(locErr)<3) pills.push({t:'✓ Aligné',c:'#4f4'});
+    else pills.push({t:locErr>0?'← Gauche':'Droite →',c:'#fa0'});
+
+    const pilW=100, pilH=28, pilGap=8;
+    const totalW=pills.length*(pilW+pilGap)-pilGap;
+    const pilStartX=W/2-totalW/2;
+    const pilY=H/2+30;
+    for(let i=0;i<pills.length;i++){
+      const p=pills[i], px2=pilStartX+i*(pilW+pilGap);
+      hx.fillStyle=p.c+'30'; hx.fillRect(px2,pilY,pilW,pilH);
+      hx.strokeStyle=p.c; hx.lineWidth=1.5; hx.strokeRect(px2,pilY,pilW,pilH);
+      hx.fillStyle=p.c; hx.font='bold 12px Arial'; hx.textAlign='center';
+      hx.fillText(p.t,px2+pilW/2,pilY+18);
+    }
   }
 
   // ── ALERTES PRIORITAIRES ─────────────────────────────────────
@@ -1111,38 +1251,96 @@ function drawHUD(){
   if(gsErr>12&&dist<200)         warnings.push({t:'▲ Trop haut, moins de gaz',c:'#fa0',blink:false});
   if(Math.abs(locErr)>18&&dist<120)warnings.push({t:'◄► Recalibrez la trajectoire',c:'#fa0',blink:false});
 
-  const now2=performance.now();
   for(let i=0;i<Math.min(2,warnings.length);i++){
     const w=warnings[i];
-    if(w.blink&&Math.floor(now2/400)%2===0) continue; // clignotement
+    if(w.blink&&blink) continue;
     hx.fillStyle=w.c+'d0';
-    hx.fillRect(W/2-130,H/2-55+i*34,260,30);
+    hx.fillRect(W/2-130,H/2-80+i*36,260,32);
     hx.strokeStyle=w.c; hx.lineWidth=1.5;
-    hx.strokeRect(W/2-130,H/2-55+i*34,260,30);
-    hx.fillStyle='#fff'; hx.font='bold 13px Arial'; hx.textAlign='center';
-    hx.fillText(w.t, W/2, H/2-35+i*34);
+    hx.strokeRect(W/2-130,H/2-80+i*36,260,32);
+    hx.fillStyle='#fff'; hx.font='bold 14px Arial'; hx.textAlign='center';
+    hx.fillText(w.t, W/2, H/2-58+i*36);
   }
 
-  // ── GUIDE D'APPROCHE TEXTUEL (en haut à droite, si proche) ───
-  if(onApproach && py>8){
-    const lines=[];
-    if(!vrefOk) lines.push(kph<approachSpd?'↑ Augmentez les gaz':'↓ Réduisez les gaz');
-    if(gsErr>5) lines.push('↓ Descendez davantage');
-    else if(gsErr<-5) lines.push('↑ Remontez, trop bas');
-    else lines.push('✓ Pente correcte (3°)');
-    if(Math.abs(locErr)<4) lines.push('✓ Bien aligné');
-    else lines.push(locErr>0?'← Virez à gauche':'→ Virez à droite');
-    // Fond
-    const gw=170, gh=lines.length*18+10;
-    hx.fillStyle='#000a'; hx.fillRect(W-gw-5,58,gw,gh);
-    hx.strokeStyle='#4af5'; hx.lineWidth=1; hx.strokeRect(W-gw-5,58,gw,gh);
-    hx.font='11px Arial'; hx.textAlign='right';
-    for(let i=0;i<lines.length;i++){
-      const ok=lines[i].startsWith('✓');
-      hx.fillStyle=ok?'#4f4':'#ff0';
-      hx.fillText(lines[i],W-10,76+i*18);
+  // ── CHECKLIST DE VOL (droite, selon phase) ───────────────────
+  {
+    // Construire la checklist selon la phase
+    const checks=[];
+    if(py>500||dist>300){
+      // Phase navigation/croisière
+      checks.push({ok:kph>80,  t:'Vitesse > 80 km/h'});
+      checks.push({ok:throttle>0.3,t:'Gaz > 30%'});
+      checks.push({ok:alt>50,  t:'Altitude stable'});
+    } else if(dist>80){
+      // Phase approche
+      checks.push({ok:vrefOk,  t:'Vref '+approachSpd+' km/h'});
+      checks.push({ok:flaps>0.3,t:'Volets ≥ 20°'});
+      checks.push({ok:Math.abs(locErr)<10,t:'Cap piste'});
+      checks.push({ok:gsErr<10&&gsErr>-5,t:'Pente 3°'});
+    } else {
+      // Finale
+      checks.push({ok:vrefOk,     t:'Vref '+approachSpd+' km/h'});
+      checks.push({ok:trainOut,   t:'Train sorti'});
+      checks.push({ok:flaps>0.5,  t:'Volets ≥ 30°'});
+      checks.push({ok:Math.abs(locErr)<5,t:'Aligné'});
+      checks.push({ok:Math.abs(gsErr)<4, t:'Pente 3°'});
+    }
+    const ckW=160, ckLineH=20, ckPad=6;
+    const ckH=checks.length*ckLineH+ckPad*2+16;
+    const ckX=W-ckW-5, ckY=66;
+    hx.fillStyle='#000b'; hx.fillRect(ckX,ckY,ckW,ckH);
+    hx.strokeStyle='#4af5'; hx.lineWidth=1; hx.strokeRect(ckX,ckY,ckW,ckH);
+    hx.fillStyle='#9cf'; hx.font='bold 10px Arial'; hx.textAlign='left';
+    hx.fillText('CHECKLIST',ckX+ckPad,ckY+13);
+    for(let i=0;i<checks.length;i++){
+      const c=checks[i];
+      const cy2=ckY+16+ckPad+i*ckLineH;
+      hx.fillStyle=c.ok?'#4f4':'#fa0';
+      hx.fillText(c.ok?'✓':'○',ckX+ckPad,cy2+13);
+      hx.fillStyle=c.ok?'#9cf':'#fff';
+      hx.font='10px Arial';
+      hx.fillText(c.t,ckX+22,cy2+13);
     }
   }
+
+  // ── TOP CENTER: Compass ──────────────────────────────────────
+  const cx=W/2, cy=55, cr=50;
+  hx.save(); hx.translate(cx,cy);
+  hx.beginPath(); hx.arc(0,0,cr,0,Math.PI*2);
+  hx.fillStyle='#0006'; hx.fill();
+  hx.strokeStyle='#4af'; hx.lineWidth=1.5; hx.stroke();
+  hx.rotate(-yaw);
+  // Runway heading mark on compass
+  const rhdgC=(ap.hdg*Math.PI/180);
+  hx.strokeStyle='#4f4'; hx.lineWidth=2;
+  hx.beginPath(); hx.moveTo(Math.sin(rhdgC)*(cr-10),-Math.cos(rhdgC)*(cr-10));
+  hx.lineTo(Math.sin(rhdgC)*cr,-Math.cos(rhdgC)*cr); hx.stroke();
+  const dirs=['N','NE','E','SE','S','SO','O','NO'];
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    const tx2=Math.sin(a)*cr*0.75, ty2=-Math.cos(a)*cr*0.75;
+    hx.fillStyle=i===0?'#f44':'#ddd';
+    hx.font=`bold ${i%2===0?12:9}px Arial`;
+    hx.textAlign='center'; hx.textBaseline='middle';
+    hx.fillText(dirs[i],tx2,ty2);
+  }
+  for(let i=0;i<36;i++){
+    const a=i*Math.PI/18;
+    const inner=(i%3===0)?cr*0.78:cr*0.88;
+    hx.beginPath();
+    hx.moveTo(Math.sin(a)*inner,-Math.cos(a)*inner);
+    hx.lineTo(Math.sin(a)*cr,-Math.cos(a)*cr);
+    hx.strokeStyle='#aef'; hx.lineWidth=i%3===0?1.5:.7; hx.stroke();
+  }
+  hx.restore();
+  hx.save(); hx.translate(cx,cy);
+  hx.fillStyle='#ff0'; hx.font='16px Arial';
+  hx.textAlign='center'; hx.textBaseline='middle';
+  hx.fillText('✈',0,0); hx.restore();
+  const hdgDeg=((yaw*180/Math.PI)%360+360)%360;
+  hx.fillStyle='#fff'; hx.font='bold 13px Arial';
+  hx.textAlign='center'; hx.textBaseline='alphabetic';
+  hx.fillText(Math.round(hdgDeg)+'°',cx,cy+cr+16);
 }
 
 function calcLocalizerErr(){
