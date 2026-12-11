@@ -255,7 +255,7 @@ const AIRPORTS = [
 // ─── PHYSICS STATE ──────────────────────────────────────────────
 let px,py,pz,vx,vy,vz;        // position & velocity
 let pitch,roll,yaw;             // angles (radians)
-let throttle,flaps,gearDown;
+let throttle,flaps,gearDown,gearFrac=0;
 let onGround;
 let crashed, landed;
 let landTime, landSpd, landSinkRate, landAlign;
@@ -446,7 +446,7 @@ function tube(M,secs,segs,colFn){
 }
 const WHITE=[236,240,246], BELLY=[172,180,192], BLUE=[28,86,170], DARKG=[34,44,60], GREYM=[150,156,166];
 
-function drawA320(M){
+function drawA320(M,parked){
   // Fuselage profilé (nez effilé, cabine, empennage relevé)
   const secs=[{z:14.2,rx:.25,ry:.25,y:-.25},{z:13,rx:.85,ry:.85,y:-.2},{z:11,rx:1.3,ry:1.3,y:-.1},
     {z:8.5,rx:1.6,ry:1.5,y:0},{z:-5,rx:1.6,ry:1.5,y:0},{z:-9,rx:1.35,ry:1.3,y:.25},
@@ -473,7 +473,7 @@ function drawA320(M){
   }
   // Dérive verticale
   prism(M,[[-0.15,1.5,-8.0],[-0.15,7.4,-12.4],[-0.15,7.4,-14.0],[-0.15,1.4,-13.4]],[0.3,0,0],BLUE);
-  drawGear(M);
+  drawGear(M,parked);
 }
 
 function drawCessna(M){
@@ -567,11 +567,10 @@ function drawWheel(M, r, w){
   }
 }
 
-function drawGear(M){
+function drawGear(M,parked){
   const gH = pc.gearH;
-  // Le train sort automatiquement sous 50m d'altitude, ou si gearDown activé
-  const autoOut = py < 50;
-  const gFrac = (gearDown || autoOut) ? 1 : Math.max(0, 1-(py-50)/20);
+  // Train entièrement manuel (animé) ; avions garés : toujours sorti
+  const gFrac = parked ? 1 : gearFrac;
   if(gFrac < 0.01) return;
 
   const isRafale = chosenPlane==='rafale';
@@ -1119,8 +1118,8 @@ function drawScene(){
   const parkX=ap.wx+nx2*32, parkZ=ap.wz+nz2*32;
   const parkM=mMul(mT(parkX,0,parkZ),mRY(-ang));
   if(Math.hypot(px-parkX,pz-parkZ)<700){
-    drawA320(parkM);
-    drawA320(mMul(mT(parkX+nx2*8,0,parkZ+nz2*8),mRY(-ang)));
+    drawA320(parkM,true);
+    drawA320(mMul(mT(parkX+nx2*8,0,parkZ+nz2*8),mRY(-ang)),true);
   }
 
   renderFaces();
@@ -1144,7 +1143,7 @@ function drawHUD(){
   const approachSpd = Math.round(pc.stallSpd*6*1.3);
   const gsErr=calcGSErr();
   const locErr=calcLocalizerErr();
-  const trainOut=(gearDown||(py<50));
+  const trainOut=gearFrac>0.95;
   const vrefOk = kph >= approachSpd-20 && kph <= approachSpd+40;
   const onApproach = dist < 300;
   const onFinal = dist < 80;
@@ -1363,7 +1362,7 @@ function drawHUD(){
   else hx.fillRect(vsX+37,vsY+60-vsiBar*40,6,vsiBar*40);
 
   // ── Gear indicator ───────────────────────────────────────────
-  const gFrac=gearDown?1:Math.max(0,1-(py-10)/6);
+  const gFrac=gearFrac;
   const gStr=gFrac>0.95?'▼ SORTI':gFrac<0.05?'▲ RENTRÉ':'⟳ EN COURS';
   const gCol=gFrac>0.95?'#4f4':'#aaa';
   hx.fillStyle='#0007'; hx.fillRect(W-90,H/2+90,80,30);
@@ -1833,7 +1832,7 @@ function initFlight(){
   yaw=ap.hdg*Math.PI/180+Math.PI; // facing runway
   throttle=0.55;
   flaps=0.5;
-  gearDown=false;
+  gearDown=false; gearFrac=0;
   onGround=false;
   crashed=false; landed=false;
   landSpd=0; landSinkRate=0; landAlign=0;
@@ -1934,6 +1933,9 @@ function update(dt){
   if(keys['KeyV']&&!keys['_vprev']) flaps=Math.max(0,flaps-0.25);
   keys['_vprev']=keys['KeyV'];
 
+  // Animation du train (0,8 s/s)
+  gearFrac=Math.max(0,Math.min(1,gearFrac+(gearDown?1:-1)*dt*1.25));
+
   // Clamp
   pitch=Math.max(-0.6,Math.min(0.6,pitch));
   roll=Math.max(-1.4,Math.min(1.4,roll));
@@ -1965,17 +1967,27 @@ function update(dt){
 
   // Drag (induced drag increases with AoA, parasite drag with speed)
   const inducedDrag=liftCoef*liftCoef*0.00015;
-  const parasite=spd*spd*pc.dragK*(1+flaps*1.2+(gearDown?0.4:0));
+  const parasite=spd*spd*pc.dragK*(1+flaps*1.2+gearFrac*0.4);
   const drag=parasite+inducedDrag*spd*spd;
 
   // Thrust
   const thrust=throttle*pc.maxThrust;
 
   // Net accel along forward axis
-  const fwdAccel=(thrust-drag)*18;
-  vx+=fwdX*fwdAccel*dt;
-  vy+=fwdY*fwdAccel*dt;
-  vz+=fwdZ*fwdAccel*dt;
+  // Poussée le long de l'axe de l'avion ; la traînée s'oppose à la vitesse et ne peut
+  // jamais la retourner (sinon, moteur coupé, l'avion repartait en marche arrière)
+  const thrAcc=thrust*18;
+  vx+=fwdX*thrAcc*dt;
+  vy+=fwdY*thrAcc*dt;
+  vz+=fwdZ*thrAcc*dt;
+  {
+    const sp0=Math.sqrt(vx*vx+vy*vy+vz*vz);
+    if(sp0>0.001){
+      const dv=Math.min(drag*18*dt,sp0);
+      const k=(sp0-dv)/sp0;
+      vx*=k; vy*=k; vz*=k;
+    }
+  }
 
   // Velocity steers toward aircraft axis (wing generates side force)
   const sideSlip=0.6*dt;
@@ -2018,6 +2030,7 @@ function update(dt){
     const onRwy=Math.abs(along)<=ap.len/2+5 && Math.abs(across)<=9;
     landSpd=spd; landSinkRate=Math.abs(vy); landAlign=Math.abs(across);
     landed=true;
+    if(gearFrac<0.8) crashed=true; // atterrissage train rentré
     showResult();
     return;
   }
