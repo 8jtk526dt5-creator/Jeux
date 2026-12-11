@@ -263,6 +263,7 @@ let pc; // plane config
 
 // ─── CAMERA ─────────────────────────────────────────────────────
 let camX,camY,camZ, tarX,tarY,tarZ;
+let camYaw=0, camTilt=0;
 const FOV = 600;
 
 // ─── MATRIX MATH ────────────────────────────────────────────────
@@ -296,8 +297,13 @@ function buildView(){
   const fl=Math.sqrt(fx*fx+fy*fy+fz*fz)||1;
   const nx=fx/fl,ny=fy/fl,nz=fz/fl;
   let ux=0,uy=1,uz=0;
-  const rx=ny*uz-nz*uy, ry=nz*ux-nx*uz, rz=nx*uy-ny*ux;
-  const rl=Math.sqrt(rx*rx+ry*ry+rz*rz)||1;
+  let rx=ny*uz-nz*uy, ry=nz*ux-nx*uz, rz=nx*uy-ny*ux;
+  let rl=Math.sqrt(rx*rx+ry*ry+rz*rz)||1;
+  if(camTilt){ // la caméra s'incline avec l'avion (virage à droite : horizon qui monte à droite)
+    const st=Math.sin(camTilt), ct=Math.cos(camTilt);
+    ux=st*rx/rl; uy=ct+st*ry/rl; uz=st*rz/rl;
+    rx=ny*uz-nz*uy; ry=nz*ux-nx*uz; rz=nx*uy-ny*ux; rl=Math.sqrt(rx*rx+ry*ry+rz*rz)||1;
+  }
   const qx=rx/rl,qy=ry/rl,qz=rz/rl;
   const sx=qy*nz-qz*ny, sy=qz*nx-qx*nz, sz=qx*ny-qy*nx;
   VIEW=[qx,qy,qz,-(qx*ex+qy*ey+qz*ez),
@@ -567,50 +573,37 @@ function drawWheel(M, r, w){
   }
 }
 
+// Dimensions du train proportionnelles à chaque avion
+// B : rayon sous le fuselage, gH : longueur des jambes, mr/nr : rayon roues principales/avant
+const GEAR={
+  a320:  {B:1.45,gH:1.9,mr:.52,nr:.42,mw:.45,nw:.34,nx:8.2,mx:2.7,mz:-0.5},
+  cessna:{B:0.85,gH:1.0,mr:.32,nr:.28,mw:.22,nw:.2, nx:5.0,mx:1.25,mz:0.6},
+  rafale:{B:0.75,gH:1.45,mr:.40,nr:.33,mw:.30,nw:.24,nx:7.4,mx:1.45,mz:-1.8}
+};
+// Hauteur dont l'avion est relevé pour que les roues (ou le ventre) touchent le sol
+function gearLift(plane,frac){
+  const g=GEAR[plane]||GEAR.a320;
+  return g.B+g.gH*frac+(frac>0.01?2*g.mr:0);
+}
 function drawGear(M,parked){
-  const gH = pc.gearH;
-  // Train entièrement manuel (animé) ; avions garés : toujours sorti
-  const gFrac = parked ? 1 : gearFrac;
+  const g=GEAR[chosenPlane]||GEAR.a320;
+  const gFrac = parked ? 1 : gearFrac;   // train manuel animé ; avions garés : sorti
   if(gFrac < 0.01) return;
-
-  const isRafale = chosenPlane==='rafale';
-  const isCessna = chosenPlane==='cessna';
-
-  // Tailles des roues — bien visibles
-  const noseR = isCessna ? 0.9  : isRafale ? 0.8  : 1.1;
-  const mainR = isCessna ? 1.0  : isRafale ? 0.95 : 1.3;
-  const noseW = isCessna ? 0.7  : isRafale ? 0.8  : 1.0;
-  const mainW = isCessna ? 0.8  : isRafale ? 0.9  : 1.2;
-  const noseX = isCessna ? 4.5  : isRafale ? 6.5  : 5.5;
-  const mainXoff = isCessna ? 1.6 : isRafale ? 1.9 : 2.5;
-  const strutH = gH * gFrac;
-  const strutY = -1 - strutH * 0.5; // centre de la jambe
-
-  // ── Roue avant (nez) ────────────────────────────────────────
-  // Jambe
-  box(mMul(M, mT(0, strutY, noseX)), 0.4, strutH, 0.4, mkCol(0,0,62));
-  // Fourche (en bas de la jambe)
-  box(mMul(M, mT(-0.6, -1-strutH+0.3, noseX)), 0.25, 0.9, 0.3, mkCol(0,0,55));
-  box(mMul(M, mT( 0.6, -1-strutH+0.3, noseX)), 0.25, 0.9, 0.3, mkCol(0,0,55));
-  // Roue nez — axe sur X donc rotation RZ(PI/2)
-  const noseWheelY = -1 - strutH - noseR * 0.5;
-  drawWheel(mMul(M, mMul(mT(0, noseWheelY, noseX), mRZ(Math.PI/2))), noseR, noseW);
-
-  // ── Roues principales (gauche & droite) ──────────────────────
-  // Jambes
-  box(mMul(M, mT(-mainXoff, strutY, 0)), 0.45, strutH, 0.45, mkCol(0,0,62));
-  box(mMul(M, mT( mainXoff, strutY, 0)), 0.45, strutH, 0.45, mkCol(0,0,62));
-  // Fourches
-  box(mMul(M, mT(-mainXoff-0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
-  box(mMul(M, mT(-mainXoff+0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
-  box(mMul(M, mT( mainXoff-0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
-  box(mMul(M, mT( mainXoff+0.7, -1-strutH+0.4, 0)), 0.3, 1.0, 0.35, mkCol(0,0,55));
-  // Essieu
-  box(mMul(M, mT(0, -1-strutH-mainR*0.5, 0)), mainXoff*2+mainW+0.4, 0.35, 0.35, mkCol(0,0,55));
-  // Roues
-  const mainWheelY = -1 - strutH - mainR * 0.5;
-  drawWheel(mMul(M, mMul(mT(-mainXoff, mainWheelY, 0), mRZ(Math.PI/2))), mainR, mainW);
-  drawWheel(mMul(M, mMul(mT( mainXoff, mainWheelY, 0), mRZ(Math.PI/2))), mainR, mainW);
+  const strutH=g.gH*gFrac, belly=-g.B;
+  const legY=belly-strutH/2+0.15;
+  const lw=g.mr*0.45;
+  const col=mkCol(0,0,62), colF=mkCol(0,0,55);
+  // Roue avant
+  const nyc=belly-strutH-g.nr;
+  box(mMul(M,mT(0,legY,g.nx)),lw*0.8,strutH+0.3,lw*0.8,col);
+  drawWheel(mMul(M,mMul(mT(0,nyc,g.nx),mRZ(Math.PI/2))),g.nr,g.nw);
+  // Roues principales
+  const myc=belly-strutH-g.mr;
+  for(const sg of [-1,1]){
+    box(mMul(M,mT(sg*g.mx,legY,g.mz)),lw,strutH+0.3,lw,col);
+    box(mMul(M,mT(sg*g.mx,belly-strutH+0.02,g.mz)),g.mw+0.1,0.12,lw*0.9,colF);
+    drawWheel(mMul(M,mMul(mT(sg*g.mx,myc,g.mz),mRZ(Math.PI/2))),g.mr,g.mw);
+  }
 }
 
 // ─── TERRAIN & AIRPORTS ─────────────────────────────────────────
@@ -1106,7 +1099,7 @@ function drawScene(){
   }
 
   // Draw plane
-  const pM=mMul(mMul(mT(px,py,pz),mRY(yaw)),mMul(mRX(pitch),mRZ(roll)));
+  const pM=mMul(mMul(mT(px,py+gearLift(chosenPlane,gearFrac),pz),mRY(yaw)),mMul(mRX(pitch),mRZ(roll)));
   drawPlaneShadow();
   drawPlane(pM);
 
@@ -1116,10 +1109,11 @@ function drawScene(){
   const dx2=Math.sin(ang),dz2=Math.cos(ang);
   const nx2=-dz2,nz2=dx2;
   const parkX=ap.wx+nx2*32, parkZ=ap.wz+nz2*32;
-  const parkM=mMul(mT(parkX,0,parkZ),mRY(-ang));
+  const parkLift=gearLift('a320',1);
+  const parkM=mMul(mT(parkX,parkLift,parkZ),mRY(-ang));
   if(Math.hypot(px-parkX,pz-parkZ)<700){
     drawA320(parkM,true);
-    drawA320(mMul(mT(parkX+nx2*8,0,parkZ+nz2*8),mRY(-ang)),true);
+    drawA320(mMul(mT(parkX+nx2*8,parkLift,parkZ+nz2*8),mRY(-ang)),true);
   }
 
   renderFaces();
@@ -1837,6 +1831,7 @@ function initFlight(){
   crashed=false; landed=false;
   landSpd=0; landSinkRate=0; landAlign=0;
   // Caméra derrière l'avion (dx/dz = direction de la piste, l'avion vole en sens inverse donc -dx,-dz)
+  camYaw=yaw; camTilt=0;
   camX=px+dx*50; camY=py+20; camZ=pz+dz*50;
   tarX=px; tarY=py; tarZ=pz;
 }
@@ -2049,16 +2044,22 @@ function update(dt){
   const nearGround = py < 30;
   const camDist   = nearGround ? 30 : 48;
   const camHeight = nearGround ? Math.max(8, py+10) : 20;
-  // La caméra se place DERRIÈRE l'avion : px - bx*dist
-  const tCamX = px - bx*camDist;
+  // La caméra suit le virage : son cap rattrape celui de l'avion avec un léger retard,
+  // elle regarde un point devant l'avion et s'incline avec le roulis
+  let dyaw=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw));
+  camYaw+=dyaw*Math.min(1,dt*3.2);
+  const cbx=Math.sin(camYaw), cbz=Math.cos(camYaw);
+  const tCamX = px - cbx*camDist;
   const tCamY = py + camHeight;
-  const tCamZ = pz - bz*camDist;
-  camX += (tCamX-camX)*6*dt;
+  const tCamZ = pz - cbz*camDist;
+  camX += (tCamX-camX)*8*dt;
   camY += (tCamY-camY)*4*dt;
-  camZ += (tCamZ-camZ)*6*dt;
-  tarX += (px - tarX)*10*dt;
-  tarY += ((py+1) - tarY)*8*dt;
-  tarZ += (pz - tarZ)*10*dt;
+  camZ += (tCamZ-camZ)*8*dt;
+  const tTX = px + bx*24, tTZ = pz + bz*24;
+  tarX += (tTX - tarX)*Math.min(1,10*dt);
+  tarY += ((py+1) - tarY)*Math.min(1,8*dt);
+  tarZ += (tTZ - tarZ)*Math.min(1,10*dt);
+  camTilt += (roll*0.5 - camTilt)*Math.min(1,dt*5);
 
   // Auto-crash: too far from airport
   const ap2=AIRPORTS[chosenAirport];
