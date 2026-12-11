@@ -1969,20 +1969,14 @@ function update(dt){
   const thrust=throttle*pc.maxThrust;
 
   // Net accel along forward axis
-  // Poussée le long de l'axe de l'avion ; la traînée s'oppose à la vitesse et ne peut
-  // jamais la retourner (sinon, moteur coupé, l'avion repartait en marche arrière)
-  const thrAcc=thrust*18;
-  vx+=fwdX*thrAcc*dt;
-  vy+=fwdY*thrAcc*dt;
-  vz+=fwdZ*thrAcc*dt;
-  {
-    const sp0=Math.sqrt(vx*vx+vy*vy+vz*vz);
-    if(sp0>0.001){
-      const dv=Math.min(drag*18*dt,sp0);
-      const k=(sp0-dv)/sp0;
-      vx*=k; vy*=k; vz*=k;
-    }
-  }
+  // Accélération nette le long de l'axe de l'avion ; la traînée peut freiner l'avion
+  // jusqu'à l'arrêt mais jamais lui faire prendre de la vitesse en marche arrière
+  const vAlong=vx*fwdX+vy*fwdY+vz*fwdZ;
+  let dvF=(thrust-drag)*18*dt;
+  if(dvF<0) dvF=Math.max(dvF,-Math.max(0,vAlong));
+  vx+=fwdX*dvF;
+  vy+=fwdY*dvF;
+  vz+=fwdZ*dvF;
 
   // Velocity steers toward aircraft axis (wing generates side force)
   const sideSlip=0.6*dt;
