@@ -1176,6 +1176,13 @@ function drawHUD(){
   hx.fillStyle=phaseCol; hx.font='bold 13px Arial'; hx.textAlign='center';
   hx.fillText(phase,W/2,19);
 
+  if(autoGuide){
+    hx.fillStyle='#4f440'; hx.fillRect(W/2+66,4,64,22);
+    hx.strokeStyle='#4f4'; hx.lineWidth=1; hx.strokeRect(W/2+66,4,64,22);
+    hx.fillStyle='#4f4'; hx.font='bold 12px Arial'; hx.textAlign='center';
+    hx.fillText('AUTO ✓',W/2+98,19);
+  }
+
   // Train + volets (droite)
   hx.textAlign='right';
   hx.fillStyle=trainOut?'#4f4':'#fa0';
@@ -1628,6 +1635,7 @@ window.addEventListener('keyup',e=>{ keys[e.code]=false; });
 // Touch controls
 let touchZones={};
 let joystickActive=false;
+let autoGuide=false, apPitch=0;
 let joyX=0,joyY=0,joyStartX=0,joyStartY=0;
 
 function setupTouchControls(){
@@ -1653,6 +1661,7 @@ function setupTouchControls(){
   const gearBtn = mkBtn('TRAIN','gear', 'right:8px;top:8px;width:76px;height:44px;font-size:.82em;');
   const flapsUp = mkBtn('FL +', 'fu',   'right:92px;top:8px;width:56px;height:44px;');
   const flapsDn = mkBtn('FL -', 'fd',   'right:156px;top:8px;width:56px;height:44px;');
+  const autoBtn = mkBtn('AUTO', 'auto', 'right:220px;top:8px;width:64px;height:44px;');
 
   // ── Zone gauche : joystick flottant (touche n'importe où) ──
   // Zone invisible qui couvre toute la moitié gauche (sauf top 60px pour les boutons)
@@ -1703,7 +1712,7 @@ function setupTouchControls(){
   }
   updateThrUI();
 
-  tcDiv.append(joyZone,joyBase,thrTrack,exitBtn,gearBtn,flapsUp,flapsDn);
+  tcDiv.append(joyZone,joyBase,thrTrack,exitBtn,gearBtn,flapsUp,flapsDn,autoBtn);
   document.body.appendChild(tcDiv);
 
   // ── Joystick : touche n'importe où dans la zone gauche ───────
@@ -1791,6 +1800,15 @@ function setupTouchControls(){
     }
   });
   tap(gearBtn, ()=>{ gearDown=!gearDown; });
+  const refreshAuto=()=>{
+    autoBtn.textContent=autoGuide?'AUTO ✓':'AUTO';
+    autoBtn.style.borderColor=autoGuide?'#4f4':'#4af';
+    autoBtn.style.background=autoGuide?'#063a1ccc':'#002a44cc';
+    autoBtn.style.color=autoGuide?'#8f8':'#fff';
+  };
+  autoBtn.addEventListener('refresh',refreshAuto);
+  tap(autoBtn, ()=>{ autoGuide=!autoGuide; apPitch=pitch; refreshAuto(); });
+  refreshAuto();
   tap(flapsUp, ()=>{ flaps=Math.min(1,flaps+0.25); });
   tap(flapsDn, ()=>{ flaps=Math.max(0,flaps-0.25); });
 
@@ -1799,6 +1817,7 @@ function setupTouchControls(){
 
 // ─── GAME INIT ──────────────────────────────────────────────────
 function initFlight(){
+  autoGuide=false; { const ab=document.getElementById('tb_auto'); if(ab) ab.dispatchEvent(new Event('refresh')); }
   pc=PLANES[chosenPlane];
   const ap=AIRPORTS[chosenAirport];
   const ang=ap.hdg*Math.PI/180;
@@ -1823,6 +1842,43 @@ function initFlight(){
   tarX=px; tarY=py; tarZ=pz;
 }
 
+// ─── GUIDAGE AUTOMATIQUE (aide à l'approche ILS) ────────────────
+const clampv=(v,a,b)=>Math.max(a,Math.min(b,v));
+function guidanceCmd(spd,dt){
+  const ap=AIRPORTS[chosenAirport];
+  const hdg=ap.hdg*Math.PI/180;
+  const fx=-Math.sin(hdg), fz=-Math.cos(hdg);       // sens d'atterrissage
+  const rx=px-ap.wx, rz=pz-ap.wz;
+  const along=rx*fx+rz*fz;                           // <0 : avant la piste
+  const dist=Math.hypot(rx,rz);
+  // Cap : vise un point de l'axe de piste devant l'avion (interception douce)
+  const lead=clampv(-along*0.6,120,400);
+  const loc=-rx*fz+rz*fx;                            // écart latéral à l'axe
+  const aimA=Math.min(along+lead,-60);               // dépassé : demi-tour vers l'axe d'approche
+  let des=Math.atan2(ap.wx+fx*aimA-px, ap.wz+fz*aimA-pz);
+  if(along>-20&&along<ap.len/2+40&&Math.abs(loc)<14) des=Math.atan2(fx,fz);  // sur la piste : cap piste
+  let e=des-yaw; e=Math.atan2(Math.sin(e),Math.cos(e));
+  const desRoll=clampv(e*2.0,-0.7,0.7);
+  const jx=clampv(2*desRoll+3*(desRoll-roll),-1,1);
+  // Pente : 3° + correction de l'écart, arrondi près du sol
+  const hs=Math.hypot(vx,vz);
+  const gs=calcGSErr();
+  let vyDes;
+  if(py<9) vyDes=-(0.4+py*0.15);
+  else vyDes=clampv(-hs*0.0524-clampv(gs*0.12,-3,8),-10,5);
+  // Boucle externe : l'écart de taux de chute règle le tangage visé (intégrateur lent),
+  // boucle interne : le manche suit ce tangage
+  if(dt){ apPitch=clampv(apPitch+clampv(vyDes-vy,-4,4)*0.08*dt,-0.35,0.45); }
+  const pTgt=clampv(apPitch+clampv(vyDes-vy,-4,4)*0.015,-0.4,0.5);
+  const jy=clampv((pTgt-pitch)*3,-1,1);
+  // Vitesse : croisière puis Vref en approche, ralenti à l'arrondi
+  const vref=pc.stallSpd*1.3+2;
+  const tgt=dist<500?vref:pc.cruiseSpd*0.85;
+  let thr=throttle+clampv((tgt-spd)*0.15,-1,1)*0.5*(1/60);
+  if(py<4) thr=Math.max(0,thr-0.02);
+  return {jx,jy,thr:clampv(thr,0,1),gear:(dist<400||py<60),flaps:dist<250?0.75:dist<600?0.5:flaps};
+}
+
 // ─── PHYSICS UPDATE ─────────────────────────────────────────────
 function update(dt){
   if(gameState==='paused'||gameState!=='flying') return;
@@ -1831,27 +1887,42 @@ function update(dt){
   const bx=Math.sin(yaw),bz=Math.cos(yaw);
 
   // Input
-  const rollRate=2.5, pitchRate=1.6, yawRate=0.5;
+  const rollRate=2.8, pitchRate=1.8, yawRate=0.6;
 
   if(keys['KeyW']) throttle=Math.min(1,throttle+dt*0.6);
   if(keys['KeyS']) throttle=Math.max(0,throttle-dt*0.8);
 
-  // Joystick (toujours actif si joyX/joyY non nuls, même sans joystickActive)
-  const hasJoyInput = Math.abs(joyX)>0.05 || Math.abs(joyY)>0.05;
+  // Joystick avec courbe progressive (précis au centre, vif en bout de course)
+  const expo=v=>Math.sign(v)*Math.pow(Math.abs(v),1.35);
+  let jx=expo(joyX), jy=expo(joyY);
+  let hasJoyInput = Math.abs(jx)>0.05 || Math.abs(jy)>0.05;
+  const keyInput = keys['KeyQ']||keys['KeyE']||keys['ArrowLeft']||keys['ArrowRight']||keys['ArrowUp']||keys['ArrowDown'];
+  if(keys['KeyP']&&!keys['_pprev']){ autoGuide=!autoGuide; apPitch=pitch; const ab=document.getElementById('tb_auto'); if(ab) ab.dispatchEvent(new Event('refresh')); }
+  keys['_pprev']=keys['KeyP'];
+  if(autoGuide && !onGround && gameState==='flying'){
+    if(!hasJoyInput && !keyInput){
+      const g=guidanceCmd(spd,dt);
+      jx=g.jx; jy=g.jy; hasJoyInput=true;
+    } else apPitch=pitch;
+    const g2=guidanceCmd(spd,0);
+    throttle=g2.thr;
+    if(g2.gear) gearDown=true;
+    if(flaps<g2.flaps) flaps=Math.min(g2.flaps,flaps+dt*0.5);
+  }
   if(keys['KeyQ']||keys['ArrowLeft']) roll-=rollRate*dt;
-  else if(joyX<-0.05) roll-=rollRate*dt*Math.abs(joyX);
+  else if(jx<-0.05) roll-=rollRate*dt*Math.abs(jx);
   if(keys['KeyE']||keys['ArrowRight']) roll+=rollRate*dt;
-  else if(joyX>0.05) roll+=rollRate*dt*Math.abs(joyX);
+  else if(jx>0.05) roll+=rollRate*dt*Math.abs(jx);
   if(keys['ArrowUp']) pitch-=pitchRate*dt;
-  else if(joyY<-0.05) pitch-=pitchRate*dt*Math.abs(joyY);
+  else if(jy<-0.05) pitch-=pitchRate*dt*Math.abs(jy);
   if(keys['ArrowDown']) pitch+=pitchRate*dt;
-  else if(joyY>0.05) pitch+=pitchRate*dt*Math.abs(joyY);
+  else if(jy>0.05) pitch+=pitchRate*dt*Math.abs(jy);
 
   // Auto-trim : ramène doucement le roulis vers 0 et le tangage vers -0.03 (légèrement piqué) quand pas d'input
-  if(!hasJoyInput && !keys['ArrowLeft'] && !keys['ArrowRight'] && !keys['KeyQ'] && !keys['KeyE']){
+  if(Math.abs(jx)<=0.05 && !keys['ArrowLeft'] && !keys['ArrowRight'] && !keys['KeyQ'] && !keys['KeyE']){
     roll *= (1 - dt*1.8); // ailes à plat
   }
-  if(!hasJoyInput && !keys['ArrowUp'] && !keys['ArrowDown']){
+  if(Math.abs(jy)<=0.05 && !keys['ArrowUp'] && !keys['ArrowDown']){
     pitch += (-0.03 - pitch)*dt*0.25; // tangage neutre léger
   }
   if(keys['KeyA']) yaw-=yawRate*dt;
@@ -1871,7 +1942,7 @@ function update(dt){
   roll*=Math.pow(0.92, dt*60);
 
   // Yaw from roll (coordinated turn)
-  yaw+=roll*dt*0.45;
+  yaw+=roll*dt*0.6;
 
   // Pitch tends back toward 0 slightly (stability)
   pitch*=Math.pow(0.995, dt*60);
