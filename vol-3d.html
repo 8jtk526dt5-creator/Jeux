@@ -197,6 +197,7 @@ canvas{display:block;}
     <h2 id="rTitle">Atterrissage parfait !</h2>
     <div class="stats" id="rStats"></div>
     <button class="btn" style="margin-top:20px;" onclick="backToMenu()">🏠 JEUX</button>
+    <button class="btn" onclick="backToGameMenu()">✈ CHANGER D'AVION</button>
     <button class="btn" onclick="retryGame()">REJOUER</button>
   </div>
 </div>
@@ -1652,6 +1653,7 @@ function setupTouchControls(){
     return b;
   };
   const exitBtn = mkBtn('✕ Menu','exit', 'left:8px;top:8px;width:76px;height:44px;font-size:.9em;border-color:#f66;background:#400a;');
+  const planeBtn = mkBtn('✈ Avion','plane', 'left:92px;top:8px;width:76px;height:44px;font-size:.82em;border-color:#fa4;background:#3a2a05cc;');
   const gearBtn = mkBtn('TRAIN','gear', 'right:8px;top:8px;width:76px;height:44px;font-size:.82em;');
   const flapsUp = mkBtn('FL +', 'fu',   'right:92px;top:8px;width:56px;height:44px;');
   const flapsDn = mkBtn('FL -', 'fd',   'right:156px;top:8px;width:56px;height:44px;');
@@ -1706,7 +1708,7 @@ function setupTouchControls(){
   }
   updateThrUI();
 
-  tcDiv.append(joyZone,joyBase,thrTrack,exitBtn,gearBtn,flapsUp,flapsDn,autoBtn);
+  tcDiv.append(joyZone,joyBase,thrTrack,exitBtn,planeBtn,gearBtn,flapsUp,flapsDn,autoBtn);
   document.body.appendChild(tcDiv);
 
   // ── Joystick : touche n'importe où dans la zone gauche ───────
@@ -1791,6 +1793,16 @@ function setupTouchControls(){
       exitTap=now;
       exitBtn.textContent='Confirmer?';
       setTimeout(()=>{ exitBtn.textContent='✕ Menu'; exitTap=0; },2000);
+    }
+  });
+  // Retour au menu du jeu d'avion (choix de l'avion et de l'aéroport), double appui pour confirmer
+  let planeTap=0;
+  tap(planeBtn, ()=>{
+    const now=Date.now();
+    if(now-planeTap<2000){ planeTap=0; backToGameMenu(); }
+    else {
+      planeTap=now; planeBtn.textContent='Confirmer?';
+      setTimeout(()=>{ planeBtn.textContent='✈ Avion'; planeTap=0; },2000);
     }
   });
   tap(gearBtn, ()=>{ gearDown=!gearDown; });
