@@ -1629,8 +1629,9 @@ window.addEventListener('keyup',e=>{ keys[e.code]=false; });
 // Touch controls
 let touchZones={};
 let joystickActive=false;
+let rollVel=0, yawRateS=0, pitchVel=0;
 let autoGuide=false, apPitch=0, thrustNow=0, alphaNow=0, isStalled=false;
-const PHYS={a320:{tmax:2.0,bank:0.65,rr:0.8,q:0.22},cessna:{tmax:1.4,bank:0.75,rr:1.2,q:0.35},rafale:{tmax:4.0,bank:1.1,rr:2.0,q:0.6}};
+const PHYS={a320:{tmax:2.0,bank:0.65,rr:0.36,q:0.22},cessna:{tmax:1.4,bank:0.75,rr:0.65,q:0.35},rafale:{tmax:4.0,bank:1.1,rr:1.3,q:0.6}};
 let joyX=0,joyY=0,joyStartX=0,joyStartY=0;
 
 function setupTouchControls(){
@@ -1823,6 +1824,7 @@ function setupTouchControls(){
 
 // ─── GAME INIT ──────────────────────────────────────────────────
 function initFlight(){
+  rollVel=0; yawRateS=0; pitchVel=0;
   autoGuide=false; { const ab=document.getElementById('tb_auto'); if(ab) ab.dispatchEvent(new Event('refresh')); }
   pc=PLANES[chosenPlane];
   const ap=AIRPORTS[chosenAirport];
@@ -1939,11 +1941,15 @@ function update(dt){
   let gam=Math.asin(clampv(vy/V,-1,1));
   // Roulis : le manche vise une inclinaison, vitesse de roulis limitée et progressive
   const rollIn=clampv(((keys['KeyE']||keys['ArrowRight'])?1:0)-((keys['KeyQ']||keys['ArrowLeft'])?1:0)||jx,-1,1);
-  roll+=clampv((rollIn*PH.bank-roll)*3,-PH.rr,PH.rr)*dt;
+  // Inertie : la vitesse de roulis monte et retombe progressivement (pas d'à-coup)
+  const rollWant=clampv((rollIn*PH.bank-roll)*2.4,-PH.rr,PH.rr);
+  rollVel+=(rollWant-rollVel)*Math.min(1,dt*4.5);
+  roll+=rollVel*dt;
   // Assiette : manche haut (jy<0) = nez haut
   const pitchIn=clampv(((keys['ArrowDown'])?1:0)-((keys['ArrowUp'])?1:0)||jy,-1,1);
   let th=-pitch;
-  th-=pitchIn*PH.q*dt;
+  pitchVel+=(pitchIn*PH.q-pitchVel)*Math.min(1,dt*5);
+  th-=pitchVel*dt;
   // Coefficient de portance normalisé (1 = décrochage à volets rentrés)
   const a0=0.04+0.08*flaps, aS=0.26, clMax=1+0.4*flaps, q2=(V/Vs)*(V/Vs);
   // Assiette qui maintient la pente actuelle (aide de pilotage quand le manche est au neutre)
@@ -1969,7 +1975,9 @@ function update(dt){
   gam=clampv(gam,-1.4,1.4);
   V+=(thrustNow-drag-G*Math.sin(gam))*dt;
   V=Math.max(V,2);
-  yaw+=GT*Math.tan(roll)/V*dt;
+  // Le taux de virage s'établit progressivement quand l'avion s'incline (et retombe en se redressant)
+  yawRateS+=(GT*Math.tan(roll)/V-yawRateS)*Math.min(1,dt*2.5);
+  yaw+=yawRateS*dt;
   pitch=-th;
   vx=V*Math.cos(gam)*Math.sin(yaw);
   vy=V*Math.sin(gam);
