@@ -270,7 +270,7 @@ let pc; // plane config
 
 // ─── CAMERA ─────────────────────────────────────────────────────
 let camX,camY,camZ, tarX,tarY,tarZ;
-let camYaw=0, camTilt=0;
+let camYaw=0, camTilt=0, orbYaw=0, orbPit=0, orbHold=false;
 const FOV = 600;
 
 // ─── MATRIX MATH ────────────────────────────────────────────────
@@ -1700,6 +1700,23 @@ function setupTouchControls(){
   }
   updateThrUI();
 
+  // ── Zone droite : glisser pour tourner la caméra ──
+  const camZone=document.createElement('div');
+  camZone.style.cssText=`position:fixed;right:0;top:60px;width:${Math.round(W*0.45)}px;bottom:0;pointer-events:all;touch-action:none;`;
+  let camTouch=null, cX=0, cY=0;
+  const camMove=(x,y)=>{
+    orbYaw=Math.max(-Math.PI,Math.min(Math.PI,orbYaw-(x-cX)*0.008));
+    orbPit=Math.max(-0.3,Math.min(1.2,orbPit+(y-cY)*0.006)); cX=x; cY=y;
+  };
+  camZone.addEventListener('touchstart',e=>{e.preventDefault();if(camTouch!==null)return;const t=e.changedTouches[0];camTouch=t.identifier;cX=t.clientX;cY=t.clientY;orbHold=true;},{passive:false});
+  camZone.addEventListener('touchmove',e=>{for(const t of e.changedTouches) if(t.identifier===camTouch){e.preventDefault();camMove(t.clientX,t.clientY);}},{passive:false});
+  const camEnd=e=>{for(const t of e.changedTouches) if(t.identifier===camTouch){camTouch=null;orbHold=false;}};
+  camZone.addEventListener('touchend',camEnd); camZone.addEventListener('touchcancel',camEnd);
+  let mDrag=false;
+  camZone.addEventListener('mousedown',e=>{mDrag=true;orbHold=true;cX=e.clientX;cY=e.clientY;});
+  window.addEventListener('mousemove',e=>{if(mDrag)camMove(e.clientX,e.clientY);});
+  window.addEventListener('mouseup',()=>{mDrag=false;if(camTouch===null)orbHold=false;});
+  tcDiv.append(camZone);
   tcDiv.append(joyZone,joyBase,thrTrack,exitBtn,planeBtn,gearBtn,flapsUp,flapsDn,autoBtn);
   document.body.appendChild(tcDiv);
 
@@ -1842,7 +1859,7 @@ function initFlight(){
   crashed=false; landed=false;
   landSpd=0; landSinkRate=0; landAlign=0;
   // Caméra derrière l'avion (dx/dz = direction de la piste, l'avion vole en sens inverse donc -dx,-dz)
-  camYaw=yaw; camTilt=0;
+  camYaw=yaw; camTilt=0; orbYaw=0; orbPit=0; orbHold=false;
   camX=px+dx*50; camY=py+20; camZ=pz+dz*50;
   tarX=px; tarY=py; tarZ=pz;
 }
@@ -2028,16 +2045,19 @@ function update(dt){
   // elle regarde un point devant l'avion et s'incline avec le roulis
   let dyaw=Math.atan2(Math.sin(yaw-camYaw),Math.cos(yaw-camYaw));
   camYaw+=dyaw*Math.min(1,dt*3.2);
-  const cbx=Math.sin(camYaw), cbz=Math.cos(camYaw);
-  const tCamX = px - cbx*camDist;
-  const tCamY = py + camHeight;
-  const tCamZ = pz - cbz*camDist;
+  if(!orbHold){ const r=Math.min(1,dt*2.5); orbYaw-=orbYaw*r; orbPit-=orbPit*r; }
+  const oa=camYaw+orbYaw, cp=Math.cos(orbPit);
+  const cbx=Math.sin(oa), cbz=Math.cos(oa);
+  const tCamX = px - cbx*camDist*cp;
+  const tCamY = py + camHeight + Math.sin(orbPit)*camDist;
+  const tCamZ = pz - cbz*camDist*cp;
+  const ok=Math.min(1,(Math.abs(orbYaw)+Math.abs(orbPit))*2.5);
   camX += (tCamX-camX)*8*dt;
   camY += (tCamY-camY)*4*dt;
   camZ += (tCamZ-camZ)*8*dt;
-  const tTX = px + bx*24, tTZ = pz + bz*24;
+  const tTX = px + bx*24*(1-ok), tTZ = pz + bz*24*(1-ok);
   tarX += (tTX - tarX)*Math.min(1,10*dt);
-  tarY += ((py+1) - tarY)*Math.min(1,8*dt);
+  tarY += ((py+1+(ok*3)) - tarY)*Math.min(1,8*dt);
   tarZ += (tTZ - tarZ)*Math.min(1,10*dt);
   camTilt += (roll*0.5 - camTilt)*Math.min(1,dt*5);
 
