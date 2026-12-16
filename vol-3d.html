@@ -897,7 +897,7 @@ function groundPoly(P,col,layer){
 }
 
 // Maillage du terrain (calculé une seule fois)
-const TN=20, TS=450, TW=TN*2+1;
+const TN=40, TS=450, TW=TN*2+1;
 const THG=new Float32Array(TW*TW), TQC=[], TFLAT=[];
 (function(){
   for(let iz=0;iz<TW;iz++) for(let ix=0;ix<TW;ix++) THG[iz*TW+ix]=terrainH((ix-TN)*TS,(iz-TN)*TS);
@@ -930,7 +930,7 @@ for(const v of VILLAGES){
 }
 const TREES=[];
 (function(){
-  for(let ix=-60;ix<=60;ix++) for(let iz=-60;iz<=60;iz++){
+  for(let ix=-100;ix<=100;ix++) for(let iz=-100;iz<=100;iz++){
     const x=ix*115+hash2(ix,iz)*80, z=iz*115+hash2(iz+7,ix-3)*80;
     const f=vnoise(x/600+9,z/600+3);
     if(f<0.5||hash2(ix*3+1,iz*5+2)>0.8) continue;
