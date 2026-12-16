@@ -162,6 +162,28 @@ canvas{display:block;}
       </div>
     </div>
   </div>
+  <div class="planeCard" onclick="selectPlane('b747')">
+    <div class="icon">✈️</div>
+    <div class="info">
+      <h3>Boeing 747</h3>
+      <p>Gros porteur — lourd, lent à manœuvrer</p>
+      <div class="stats">
+        <span class="statBadge">Vitesse: 260 km/h</span>
+        <span class="statBadge">Moyen</span>
+      </div>
+    </div>
+  </div>
+  <div class="planeCard" onclick="selectPlane('learjet')">
+    <div class="icon">🛩</div>
+    <div class="info">
+      <h3>Jet privé</h3>
+      <p>Jet d'affaires rapide et vif</p>
+      <div class="stats">
+        <span class="statBadge">Vitesse: 230 km/h</span>
+        <span class="statBadge">Moyen</span>
+      </div>
+    </div>
+  </div>
   <button class="btn" style="margin-top:20px;" onclick="backToGameMenu()">← RETOUR</button>
 </div>
 
@@ -175,11 +197,15 @@ canvas{display:block;}
   </div>
   <div class="airCard" onclick="startGame(1)">
     <h3>🌊 Lyon Saint-Exupéry</h3>
-    <p>Piste 36 — Longueur: 3 600 m — Vent modéré</p>
+    <p>Piste 36 — Longueur: 3 900 m — Vent modéré</p>
   </div>
   <div class="airCard" onclick="startGame(2)">
     <h3>☀️ Marseille Provence</h3>
-    <p>Piste 32R — Longueur: 3 500 m — Vent fort</p>
+    <p>Piste 32R — Longueur: 3 600 m — Vent fort</p>
+  </div>
+  <div class="airCard" onclick="startGame(3)">
+    <h3>🌴 Nice Côte d'Azur</h3>
+    <p>Piste 04L — Longueur: 2 900 m — Vent léger</p>
   </div>
   <button class="btn" style="margin-top:20px;" onclick="showPlaneSelect()">← RETOUR</button>
 </div>
@@ -244,6 +270,8 @@ const PLANES = {
   a320:   { mass:1, liftK:0.0038, dragK:0.0009,  thrustN:1.4, maxThrust:2.2, stallSpd:22, cruiseSpd:40, gearH:3.2, name:'Airbus A320' },
   cessna: { mass:1, liftK:0.0055, dragK:0.0014,  thrustN:0.9, maxThrust:1.6, stallSpd:14, cruiseSpd:24, gearH:2.0, name:'Cessna 172' },
   rafale: { mass:1, liftK:0.0025, dragK:0.0006,  thrustN:2.2, maxThrust:3.8, stallSpd:28, cruiseSpd:60, gearH:2.8, name:'Rafale' },
+  b747:   { mass:1, liftK:0.0038, dragK:0.0009,  thrustN:1.4, maxThrust:2.2, stallSpd:26, cruiseSpd:42, gearH:4.5, name:'Boeing 747' },
+  learjet:{ mass:1, liftK:0.0045, dragK:0.0008,  thrustN:1.8, maxThrust:3.0, stallSpd:18, cruiseSpd:38, gearH:2.0, name:'Jet privé' },
 };
 
 // ─── AIRPORTS ───────────────────────────────────────────────────
@@ -251,6 +279,7 @@ const AIRPORTS = [
   { name:'Paris CDG',    wx:0,     wz:0,    hdg:270, len:3000, wind:0  },
   { name:'Lyon',         wx:7000,  wz:2500, hdg:0,   len:2800, wind:5  },
   { name:'Marseille',    wx:-4500, wz:5500, hdg:320, len:2600, wind:12 },
+  { name:'Nice',         wx:-1500, wz:-8500, hdg:45, len:2100, wind:8 },
 ];
 // wx,wz = point de toucher (300 après le seuil). cx,cz = centre de piste. Échelle : 1 unité ≈ 1,4 m
 const RW=45;
@@ -416,6 +445,8 @@ function renderFaces(){
 function drawPlane(M){
   if(chosenPlane==='cessna') return drawCessna(M);
   if(chosenPlane==='rafale') return drawRafale(M);
+  if(chosenPlane==='learjet') return drawLearjet(M);
+  if(chosenPlane==='b747') return drawB747(M);
   drawA320(M);
 }
 
@@ -526,6 +557,37 @@ function drawCessna(M){
   drawGear(M);
 }
 
+function drawB747(M){
+  const S=mMul(M,mS(1.5,1.5,1.5));
+  drawA320(S);
+  const WH=[236,238,242];
+  tube(S,[{z:11.5,rx:.2,ry:.2,y:1.2},{z:10,rx:.9,ry:.8,y:1.5},{z:4,rx:1.1,ry:.85,y:1.7},{z:0.5,rx:.5,ry:.4,y:1.5}],12,(am,zm,s)=>(Math.sin(am)>0.3&&s===1)?[40,70,110]:WH);
+  for(const sg of [1,-1]){
+    const EM=mMul(S,mT(sg*9.6,-1.5,-0.6));
+    tube(EM,[{z:2.4,rx:.75,ry:.75},{z:2.0,rx:1.02,ry:1.02},{z:-1.8,rx:1.0,ry:1.0},{z:-3.0,rx:.55,ry:.55}],12,(am,zm,s)=>s===0?[30,32,38]:s===2?[110,114,122]:[130,134,142]);
+  }
+}
+function drawLearjet(M){
+  const W=[240,240,244], N=[30,52,110];
+  tube(M,[{z:6.5,rx:.15,ry:.15,y:-.1},{z:5.5,rx:.6,ry:.6,y:0},{z:3.5,rx:.85,ry:.85,y:.05},{z:-2.5,rx:.85,ry:.85,y:.05},{z:-5.5,rx:.6,ry:.6,y:.2},{z:-7,rx:.25,ry:.3,y:.3}],14,(am,zm,s)=>{
+    const sn=Math.sin(am);
+    if(s===1&&sn>0.4) return [28,48,70];
+    if(sn<-0.35) return [190,194,202];
+    if(sn>-0.05&&sn<0.25&&s>=2) return N;
+    return W;
+  });
+  for(const sg of [1,-1]){
+    const X=(x)=>x*sg;
+    prism(M,[[X(.8),-.45,1.5],[X(6.2),-.2,-1.6],[X(6.2),-.2,-2.6],[X(.8),-.45,-2.6]],[0,-.2,0],[214,218,226]);
+    prism(M,[[X(6.2),-.2,-1.6],[X(6.2),-.2,-2.6],[X(6.5),1.0,-2.7],[X(6.5),1.0,-2.1]],[sg*.1,0,0],N);
+    prism(M,[[X(.2),3.3,-6.6],[X(2.6),3.3,-7.4],[X(2.6),3.3,-8.0],[X(.2),3.3,-7.7]],[0,-.15,0],[214,218,226]);
+    const EM=mMul(M,mT(sg*1.45,0.35,-4.4));
+    tube(EM,[{z:1.4,rx:.5,ry:.5},{z:1.0,rx:.62,ry:.62},{z:-1.0,rx:.6,ry:.6},{z:-1.6,rx:.4,ry:.4}],10,(am,zm,s)=>s===0?[30,32,38]:[150,154,162]);
+  }
+  prism(M,[[-.1,.6,-4.6],[-.1,3.4,-6.8],[-.1,3.4,-7.6],[-.1,.6,-7.0]],[.2,0,0],N);
+  drawGear(M);
+}
+
 function drawRafale(M){
   const G=[148,158,172], GD=[110,120,134];
   const secs=[{z:13,rx:.06,ry:.06,y:-.1},{z:11,rx:.35,ry:.3,y:-.1},{z:8,rx:.7,ry:.65,y:.05},
@@ -553,7 +615,7 @@ function drawRafale(M){
 // Ombre portée au sol (silhouette simplifiée, atténuée avec l'altitude)
 function drawPlaneShadow(){
   if(py>160||py<0) return;
-  const sh={a320:{L:13,f:1.5,s0:3.2,s1:-4,c:2.4,W:15.5,T:6},cessna:{L:6,f:.9,s0:1.7,s1:1.1,c:2.4,W:7.8,T:2.8},rafale:{L:12,f:1.0,s0:3.4,s1:-5.4,c:2.0,W:6.8,T:2.5}}[chosenPlane]||{L:13,f:1.5,s0:3,s1:-4,c:2.4,W:15,T:6};
+  const sh={b747:{L:19.5,f:2.2,s0:4.8,s1:-6,c:3.6,W:23,T:9},learjet:{L:7.5,f:1,s0:1.8,s1:-2,c:1.8,W:6.5,T:2.4},a320:{L:13,f:1.5,s0:3.2,s1:-4,c:2.4,W:15.5,T:6},cessna:{L:6,f:.9,s0:1.7,s1:1.1,c:2.4,W:7.8,T:2.8},rafale:{L:12,f:1.0,s0:3.4,s1:-5.4,c:2.0,W:6.8,T:2.5}}[chosenPlane]||{L:13,f:1.5,s0:3,s1:-4,c:2.4,W:15,T:6};
   const kr=Math.cos(roll);
   const base=[[0,sh.L],[sh.f,sh.L*.6],[sh.f,sh.s0],[sh.W*kr,sh.s1+sh.c*0.5],[sh.W*kr,sh.s1-sh.c],[sh.f,sh.s0-sh.c*2],
     [sh.f,-sh.L*.8],[sh.T,-sh.L*.85],[sh.T,-sh.L],[0,-sh.L*.95]];
@@ -585,15 +647,18 @@ function drawWheel(M, r, w){
 const GEAR={
   a320:  {B:1.45,gH:1.9,mr:.52,nr:.42,mw:.45,nw:.34,nx:8.2,mx:2.7,mz:-0.5},
   cessna:{B:0.85,gH:1.0,mr:.32,nr:.28,mw:.22,nw:.2, nx:5.0,mx:1.25,mz:0.6},
-  rafale:{B:0.75,gH:1.45,mr:.40,nr:.33,mw:.30,nw:.24,nx:7.4,mx:1.45,mz:-1.8}
+  rafale:{B:0.75,gH:1.45,mr:.40,nr:.33,mw:.30,nw:.24,nx:7.4,mx:1.45,mz:-1.8},
+  b747:  {B:1.45,gH:1.9,mr:.52,nr:.42,mw:.45,nw:.34,nx:8.2,mx:2.7,mz:-0.5},
+  learjet:{B:0.85,gH:1.1,mr:.30,nr:.25,mw:.24,nw:.2, nx:4.6,mx:1.3,mz:-0.4}
 };
+const PSCALE={b747:1.5};
 // Hauteur dont l'avion est relevé pour que les roues (ou le ventre) touchent le sol
 function gearLift(plane,frac){
   const g=GEAR[plane]||GEAR.a320;
-  return g.B+g.gH*frac+(frac>0.01?2*g.mr:0);
+  return (g.B+g.gH*frac+(frac>0.01?2*g.mr:0))*(PSCALE[plane]||1);
 }
 function drawGear(M,parked){
-  const g=GEAR[chosenPlane]||GEAR.a320;
+  const g=parked?GEAR.a320:(GEAR[chosenPlane]||GEAR.a320);
   const gFrac = parked ? 1 : gearFrac;   // train manuel animé ; avions garés : sorti
   if(gFrac < 0.01) return;
   const strutH=g.gH*gFrac, belly=-g.B;
@@ -971,6 +1036,58 @@ function drawAirport(ap, isActive){
 }
 
 // ─── APPROACH GATES (portes lumineuses 3D guidant vers la piste) ──
+// Personnes, véhicules, manche à air, rampe d'approche
+function drawPerson(x,z,k,ph){
+  const c=[[210,50,45],[40,90,170],[230,190,40],[60,140,70],[200,200,205],[150,70,150]][k%6];
+  const sk=[[224,180,150],[170,120,90],[120,80,60]][k%3];
+  const sw=Math.sin(ph)*0.25;
+  box(mMul(mT(x,0.45,z),mI()),0.5,0.9,0.4,[40,45,70]);
+  box(mMul(mT(x,1.3,z),mI()),0.62,0.8,0.38,c);
+  box(mMul(mT(x+sw*0.3,1.9,z),mI()),0.42,0.42,0.42,sk);
+}
+function drawAirportExtras(ap){
+  const ang=ap.hdg*Math.PI/180, dx=Math.sin(ang), dz=Math.cos(ang), nx=-dz, nz=dx;
+  const W=(t,o)=>[ap.cx+dx*t+nx*o, ap.cz+dz*t+nz*o];
+  const nearC=Math.hypot(px-ap.cx,pz-ap.cz)<ap.len;
+  // rampe d'approche (côté seuil d'atterrissage = +d)
+  const thx=ap.wx+dx*300, thz=ap.wz+dz*300;
+  for(let i=1;i<=16;i++){
+    const offs=(i%5===0)?[-12,-8,-4,0,4,8,12]:[0];
+    for(const o of offs){
+      const lp=proj(thx+dx*i*60+nx*o,0.8,thz+dz*i*60+nz*o); if(!lp) continue;
+      const sz=Math.max(1,8*FOV/(lp[2]*cv.width))*(nightMode?1.8:1);
+      const pulse=nightMode&&((performance.now()/120|0)%16===i)?'rgba(255,255,255,1)':(nightMode?'rgba(255,220,140,0.9)':mkCol(40,100,70));
+      faces.push({pts:[[lp[0]-sz,lp[1]-sz],[lp[0]+sz,lp[1]-sz],[lp[0]+sz,lp[1]+sz],[lp[0]-sz,lp[1]+sz]],col:pulse,depth:lp[2]-0.01});
+    }
+  }
+  // manche à air
+  {
+    const [wx,wz]=[ap.wx+nx*(RW/2+70), ap.wz+nz*(RW/2+70)];
+    box(mMul(mT(wx,6,wz),mI()),0.7,12,0.7,[200,200,205]);
+    const wa=ang+0.5, sx=Math.sin(wa), sz=Math.cos(wa);
+    for(let k=0;k<4;k++) box(mMul(mT(wx+sx*(1.6+k*1.9),12-k*0.5,wz+sz*(1.6+k*1.9)),mRY(wa)),1.9,2.2-k*0.35,2.2-k*0.35,k%2?[240,240,240]:[235,110,30]);
+  }
+  if(!nearC) return;
+  // personnes : devant le terminal, sur l'aire, équipes au sol près des avions garés
+  const tt=performance.now()/700;
+  for(let k=0;k<26;k++){
+    const t=(hash2(k,ap.len)-0.5)*240, o=140+hash2(k,7)*45;
+    const [x,z]=W(t+Math.sin(tt*0.6+k)*6,o+Math.cos(tt*0.5+k*2)*3);
+    drawPerson(x,z,k,tt*3+k);
+  }
+  for(let k=0;k<8;k++){
+    const t=(k<4?45:-45)+(hash2(k,3)-0.5)*40, o=90+hash2(k,5)*16;
+    const [x,z]=W(t,o); drawPerson(x,z,k+3,tt*2+k);
+  }
+  // véhicules
+  const veh=[[-120,150,[235,200,40],8,3,3.2],[110,95,[220,60,50],9,3.4,3.4],[-30,105,[230,230,235],7,2.6,3],[160,150,[60,110,190],6,2.4,2.8]];
+  for(const [t,o,c,l,h,w] of veh){
+    const [x,z]=W(t,o);
+    box(mMul(mMul(mT(x,h/2+0.5,z),mRY(-ang)),mI()),w,h,l,c);
+    box(mMul(mMul(mT(x,h+0.9,z),mRY(-ang)),mI()),w*0.8,0.8,l*0.5,[50,55,70]);
+  }
+}
+
 function drawApproachGates(){
   const ap=AIRPORTS[chosenAirport];
   const dist=Math.sqrt((px-ap.wx)**2+(pz-ap.wz)**2);
@@ -1069,10 +1186,18 @@ function drawScene(){
   ctx.fillRect(0,0,cv.width,cv.height);
 
   buildView(); // DOIT être avant tout appel à proj()
+  if(!nightMode){
+    const sdx=0.55,sdy=0.22,sdz=0.8;
+    const sp=proj(camX+sdx*30000,camY+sdy*30000,camZ+sdz*30000);
+    if(sp){ const R=cv.height*0.5, g=ctx.createRadialGradient(sp[0],sp[1],0,sp[0],sp[1],R);
+      g.addColorStop(0,'rgba(255,245,200,0.95)'); g.addColorStop(0.06,'rgba(255,235,170,0.8)'); g.addColorStop(0.2,'rgba(255,200,120,0.25)'); g.addColorStop(1,'rgba(255,200,120,0)');
+      ctx.fillStyle=g; ctx.fillRect(sp[0]-R,sp[1]-R,R*2,R*2); }
+  }
   drawMountains();
   drawTerrain();
   drawAllAirports();
   drawPAPI();
+  drawAirportExtras(AIRPORTS[chosenAirport]);
   drawApproachGates();
 
   // Nuages (après buildView)
@@ -1622,7 +1747,7 @@ let touchZones={};
 let joystickActive=false;
 let rollVel=0, yawRateS=0, pitchVel=0;
 let autoGuide=false, apPitch=0, thrustNow=0, alphaNow=0, isStalled=false;
-const PHYS={a320:{tmax:2.0,bank:0.65,rr:0.36,q:0.22},cessna:{tmax:1.4,bank:0.75,rr:0.65,q:0.35},rafale:{tmax:4.0,bank:1.1,rr:1.3,q:0.6}};
+const PHYS={a320:{tmax:2.0,bank:0.65,rr:0.36,q:0.22},cessna:{tmax:1.4,bank:0.75,rr:0.65,q:0.35},rafale:{tmax:4.0,bank:1.1,rr:1.3,q:0.6},b747:{tmax:1.9,bank:.5,rr:.26,q:.18},learjet:{tmax:2.3,bank:.85,rr:.85,q:.4}};
 let joyX=0,joyY=0,joyStartX=0,joyStartY=0;
 
 function setupTouchControls(){
@@ -2083,7 +2208,10 @@ function showResult(){
   const vs=landSinkRate*60;
   const align=Math.abs(across);
 
+  const fxA=-rdx, fzA=-rdz;
+  const aimErr=Math.abs((px-ap.wx)*fxA+(pz-ap.wz)*fzA)*1.4;  // en mètres
   let score=100;
+  if(aimErr>1000) score-=20; else if(aimErr>500) score-=10;
   if(crashed||kph>pc.cruiseSpd*6*0.6) score-=50;
   if(vs>400) score-=30; else if(vs>250) score-=15;
   if(!onRwy) score-=40;
@@ -2105,6 +2233,7 @@ function showResult(){
     <div class="statRow"><span>Vitesse</span><span>${Math.round(kph)} km/h</span></div>
     <div class="statRow"><span>Taux descente</span><span>${Math.round(vs)} m/min</span></div>
     <div class="statRow"><span>Alignement</span><span>${align<3?'Centré':align<7?'Proche':align<12?'Dévié':'Hors piste'}</span></div>
+    <div class="statRow"><span>Point de toucher</span><span>${aimErr<150?'Pile !':aimErr<500?'Bon':aimErr<1000?'Long/court':'Loin du point'} (${Math.round(aimErr)} m)</span></div>
     <div class="statRow"><span>Piste</span><span>${onRwy?'✓ Sur la piste':'✗ Hors piste'}</span></div>
     <div class="statRow"><span>Score</span><span>${score}/100</span></div>
   `;
