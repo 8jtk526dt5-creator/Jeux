@@ -18,6 +18,7 @@ canvas{position:fixed;inset:0}
 #acts{position:fixed;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));display:grid;grid-template-columns:62px 62px;gap:8px}
 #acts button{width:62px;height:62px;border-radius:50%;border:2px solid #fff5;background:#0007;color:#fff;font:700 12px system-ui;touch-action:none}
 #acts [data-k=punch]{grid-column:2;grid-row:3;background:#c2410ccc}
+#acts [data-k=run]{grid-column:1;grid-row:1;background:#0369a1cc}
 #acts [data-k=jump]{grid-column:1;grid-row:3}
 #acts [data-k=grab]{grid-column:2;grid-row:2;background:#047857cc}
 #acts [data-k=slam]{grid-column:2;grid-row:1}
@@ -26,13 +27,15 @@ canvas{position:fixed;inset:0}
 #m h1{margin:0;font-size:40px;letter-spacing:8px;color:#ff8a2a}
 #m p{margin:0;max-width:330px;line-height:1.5}
 #go{font:700 19px system-ui;padding:14px 34px;border:0;border-radius:30px;background:#ff7a1a;color:#161a24}
+#home{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:10;padding:8px 12px;border-radius:18px;background:#000a;border:1px solid #fff5;color:#fff;font:700 11px system-ui;text-decoration:none;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="hud"><div>VIE<div class="bar"><i id="hp" style="background:#ef4444"></i></div>FUREUR<div class="bar"><i id="rg" style="background:#f59e0b"></i></div>PUISSANCE DU SAUT<div class="bar"><i id="pw" style="background:#22d3ee;width:0"></i></div></div><div id="info" style="text-align:right"></div></div>
+<a id="home" href="https://shlom.lipski.be/" target="_top">☰ MES JEUX</a>
 <div id="joy"><div id="knob"></div></div>
-<div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><button id="go">Jouer</button></div>
+<div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 7</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -158,7 +161,7 @@ function burst(x,y,z,n,s){for(let i=0;i<n&&D.length<260;i++){const m=mesh(chunk,
 function dust(x,y,z,n,s){for(let i=0;i<n;i++){const m=new T3.Sprite(new T3.SpriteMaterial({map:dustTex,transparent:true,depthWrite:false}));m.position.set(x+rnd(-s,s),y+rnd(0,s*.6),z+rnd(-s,s));m.scale.setScalar(s);sc.add(m);D.push({m,v:new T3.Vector3(rnd(-2,2),rnd(.5,2),rnd(-2,2)),t:rnd(1,2),dust:1})}}
 function build(){
  [...B,...E,...Sh,...D].forEach(o=>sc.remove(o.m));B=[];E=[];Sh=[];D=[];
- resetToys();const spots=[];for(let i=-4;i<4;i++)for(let j=-4;j<4;j++)if(!((i===-1||i===0)&&(j===-1||j===0)))spots.push([i*24+16,j*24+16]);
+ smokes.length=0;resetToys();$('runb').style.boxShadow='';const spots=[];for(let i=-4;i<4;i++)for(let j=-4;j<4;j++)if(!((i===-1||i===0)&&(j===-1||j===0)))spots.push([i*24+16,j*24+16]);
  spots.sort(()=>Math.random()-.5).slice(0,Math.min(22+level*4,56)).forEach(([x,z],n)=>{
   const w=rnd(8,11),h=rnd(10,30),d=rnd(8,11),ge=new T3.BoxGeometry(w,h,d),uv=ge.attributes.uv;
   for(let i=0;i<uv.count;i++){const f=i/4|0;uv.setXY(i,uv.getX(i)*(f<2?d:w)/12,uv.getY(i)*h/12)}
@@ -171,11 +174,19 @@ function build(){
   [-3.6,3.6].forEach((o,n)=>{const w=5.4,h=3.4,d=6,m=new T3.Group();m.position.set(cx+o,0,cz);sc.add(m);box(w,h,d,walls[(i+j+n+24)%4],0,h/2,0,m);const r=mesh(new T3.ConeGeometry(4.5,2.6,4),roofM,0,h+1.3,0,m);r.rotation.y=Math.PI/4;[-1.5,1.5].forEach(a=>box(1,1,d+.1,winM,a,2,0,m));box(1.1,2,d+.15,trunk,0,1,0,m);add(m,cx+o,cz,w,h+1.5,d,1,{house:1})})}
  [[-55,165,22,9,18],[-25,170,22,9,18],[25,170,22,9,18],[0,176,14,18,12]].forEach(([x,z,w,h,d],n)=>{const m=new T3.Group();m.position.set(x,0,z);sc.add(m);box(w,h,d,n<3?olive:concrete,0,h/2,0,m);box(w+.6,.8,d+.6,dark,0,h+.4,0,m);box(w*.6,h*.6,.3,dark,0,h*.3,-d/2,m);add(m,x,z,w,h,d,8,{base:1})});
  [[-70,114],[70,114],[-70,185],[70,185]].forEach(([x,z])=>{const m=new T3.Group();m.position.set(x,0,z);sc.add(m);box(2,12,2,concrete,0,6,0,m);box(5,2.6,5,olive,0,13,0,m);box(5.6,.5,5.6,dark,0,14.6,0,m);add(m,x,z,5,15,5,4,{base:1,gun:2})});
- P={x:0,z:0,y:0,vy:0,yaw:0,hp:100,rage:0,atk:0,air:false,side:0,walk:0,v:0,kx:0,kz:0,land:0,charge:0,form:0,grow:1};camYaw=0;spawn=3;
+ P={x:0,z:0,y:0,vy:0,yaw:0,hp:100,rage:0,atk:0,air:false,side:0,walk:0,run:0,ram:0,step:0,v:0,kx:0,kz:0,land:0,charge:0,form:0,grow:1};camYaw=0;spawn=3;
 }
 function hitB(b,n){if(b.hp<=0)return;b.hp-=n;score+=10*n;P.rage=Math.min(100,P.rage+7*n);shake=Math.max(shake,.35);
  const x=Math.max(b.x-b.w/2,Math.min(b.x+b.w/2,P.x)),z=Math.max(b.z-b.d/2,Math.min(b.z+b.d/2,P.z));burst(x,P.y+3,z,9,1);dust(x,P.y+3,z,3,3);
- if(b.hp<=0){score+=100;shake=1.2;b.fall=.001;P.hp=Math.min(100,P.hp+6);burst(b.x,b.h*.6,b.z,45,2.2);dust(b.x,1,b.z,18,b.w*.8)}else b.m.rotation.z+=rnd(-.012,.012)}
+ if(b.hp<=0){score+=100;shake=1.2;collapse(b);P.hp=Math.min(100,P.hp+6);burst(b.x,b.h*.6,b.z,45,2.2);dust(b.x,1,b.z,18,b.w*.8)}else b.m.rotation.z+=rnd(-.012,.012)}
+const smokes=[];
+function collapse(b){const src=b.m.material?(b.m.material[0]||b.m.material):b.m.children[0].material,nx=b.house?2:3,ny=b.house?2:Math.max(2,Math.min(6,Math.round(b.h/4))),nz=2,w=b.w/nx,h=b.h/ny,d=b.d/nz;
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){if(D.length>=520)break;const m=mesh(chunk,src,b.x-b.w/2+w*(i+.5),h*(j+.5),b.z-b.d/2+d*(k+.5));m.scale.set(w*.94,h*.94,d*.94);const ox=m.position.x-P.x,oz=m.position.z-P.z,l=Math.hypot(ox,oz)||1,f=rnd(1,5);
+  D.push({m,rigid:1,half:Math.min(w,h,d)/2,v:new T3.Vector3(ox/l*f+rnd(-2,2),rnd(-1,2)+j*.5,oz/l*f+rnd(-2,2)),a:new T3.Vector3(rnd(-2,2),rnd(-1,1),rnd(-2,2)),t:rnd(9,13)})}
+ b.fall=0;b.m.position.y=-b.h-3;smokes.push({x:b.x,z:b.z,s:b.w*.6,t:10,c:0})}
+const crackTex=tex(256,256,g=>{const r=g.createRadialGradient(128,128,8,128,128,120);r.addColorStop(0,'#000a');r.addColorStop(1,'#0000');g.fillStyle=r;g.fillRect(0,0,256,256);g.strokeStyle='#111';for(let i=0;i<13;i++){let x=128,y=128,a=i/13*6.28;g.lineWidth=5;g.beginPath();g.moveTo(x,y);for(let k=0;k<5;k++){a+=rnd(-.5,.5);x+=Math.cos(a)*24;y+=Math.sin(a)*24;g.lineTo(x,y)}g.stroke()}});
+const crackGeo=new T3.CircleGeometry(1,24);
+function crater(x,y,z,r){const m=new T3.Mesh(crackGeo,new T3.MeshBasicMaterial({map:crackTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));m.rotation.set(-Math.PI/2,0,rnd(0,6));m.position.set(x,y+.12,z);m.scale.setScalar(r);sc.add(m);D.push({m,decal:1,v:new T3.Vector3(),t:25})}
 function kill(e){if(e.dead)return;e.dead=1;score+=e.tank?150:60;P.rage=Math.min(100,P.rage+10);const p=e.m.position;burst(p.x,p.y+1,p.z,14,1);dust(p.x,p.y,p.z,5,4)}
 function near(x,z,r){return B.filter(b=>b.hp>0&&Math.hypot(Math.max(Math.abs(x-b.x)-b.w/2,0),Math.max(Math.abs(z-b.z)-b.d/2,0))<r)}
 function quake(r,n){const w=n>2?r:r*1.6;[...people,...cars].forEach(o=>{const p=o.m.position,dx=p.x-P.x,dz=p.z-P.z,d=Math.hypot(dx,dz);if(!o.thr&&!o.held&&!o.gone&&d<w&&Math.abs(p.y-P.y)<3)launch(o,dx,dz,(1-d/w)*(n>2?22:9)+3)});if(n>2)ring(P.x,P.y,P.z,r);shake=Math.max(shake,n>2?1.4:.5);near(P.x,P.z,r).forEach(b=>hitB(b,n));E.forEach(e=>{if(Math.hypot(e.m.position.x-P.x,e.m.position.z-P.z)<r&&(e.tank||n>2))kill(e)});dust(P.x,0,P.z,n>2?30:6,n>2?8:2.5)}
@@ -189,7 +200,7 @@ const shellGeo=new T3.SphereGeometry(.25,8,8),shellMat=new T3.MeshBasicMaterial(
 const K={},once={};
 function press(k,v){if(v&&!K[k])once[k]=1;K[k]=v}
 document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();press(k,true)});['pointerup','pointercancel','pointerleave'].forEach(n=>b.addEventListener(n,()=>press(k,false)))});
-const map={' ':'punch',x:'punch',j:'jump',c:'slam',m:'morph',g:'grab'},keys={};
+const map={' ':'punch',x:'punch',j:'jump',r:'run',c:'slam',m:'morph',g:'grab'},keys={};
 addEventListener('keydown',e=>{keys[e.key]=1;if(map[e.key])press(map[e.key],true);if(e.key===' '||e.key.startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.key]=0;if(map[e.key])press(map[e.key],false)});
 let jx=0,jy=0,jid=null;const joy=$('joy'),knob=$('knob');
@@ -201,13 +212,15 @@ joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)jmove(e)});
 function update(dt){
  T+=dt;
  const turn=jx+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),fwd=-jy+(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);
- P.yaw-=turn*2.3*dt;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),sp=fwd*13;
+ P.yaw-=turn*(P.run?1.9:2.3)*dt;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),sp=fwd*13*(P.run?2.1:1);if(once.run){P.run^=1;$('runb').style.boxShadow=P.run?'0 0 0 4px #7dd3fc':''}
  const R=P.form?1:.4;P.v+=(sp*(P.form?1.15:.55)-P.v)*Math.min(1,dt*(P.air?2:P.form?5:10));
  const sp2=P.v,damp=Math.exp(-4*dt);P.land=Math.max(0,P.land-dt*3);
- const tx=P.x+P.kx*dt,tz=P.z+P.kz*dt;if(!near(tx,tz,R).some(b=>P.y<b.h-.5)){P.x=tx;P.z=tz}P.kx*=damp;P.kz*=damp;
+ const solid=(x,z)=>near(x,z,R).find(b=>P.y<b.h-.5);
+ if(!solid(P.x+P.kx*dt,P.z))P.x+=P.kx*dt;if(!solid(P.x,P.z+P.kz*dt))P.z+=P.kz*dt;P.kx*=damp;P.kz*=damp;P.ram-=dt;
  if(P.form&&Math.abs(P.v)>8&&P.y<1)cars.forEach(c=>{const p=c.m.position;if(!c.held&&!c.thr&&!c.gone&&Math.hypot(p.x-P.x,p.z-P.z)<2.2){launch(c,p.x-P.x,p.z-P.z,c.big?9:15);shake=Math.max(shake,.3);P.v*=c.big?.3:.6}});
  const nx=Math.max(-180,Math.min(180,P.x+fx*sp2*(P.air&&P.form?1.3:1)*dt)),nz=Math.max(-185,Math.min(186,P.z+fz*sp2*(P.air&&P.form?1.3:1)*dt));
- if(!near(nx,nz,R).some(b=>P.y<b.h-.5)){P.x=nx;P.z=nz}
+ const bx=solid(nx,P.z);if(!bx)P.x=nx;const bz=solid(P.x,nz);if(!bz)P.z=nz;
+ const wall=bx||bz;if(wall&&P.form&&Math.abs(P.v)>18&&P.ram<=0){P.ram=.5;hitB(wall,wall.house?2:1);P.kx=-fx*7;P.kz=-fz*7;P.v*=.25;shake=1}
  const floorY=Math.max(0,...near(P.x,P.z,R).filter(b=>P.y>=b.h-.6).map(b=>b.h));
  if(once.morph){if(held)grab();P.form^=1;P.grow=0;shake=.6;burst(P.x,P.y+2,P.z,12,.6);dust(P.x,P.y,P.z,14,3.5)}
  const hold=K.jump||keys.j;P.charge=hold?Math.min(1,P.charge+dt/2.5):P.air?P.charge:0;
@@ -218,9 +231,10 @@ function update(dt){
   E.forEach(e=>{const p=e.m.position;if(Math.hypot(p.x-hx,p.z-hz)<4&&Math.abs(p.y-P.y-2)<6)kill(e)})}
  if(once.slam&&P.form&&P.rage>=100&&!P.air){P.rage=0;P.atk=.6;quake(20,4)}
  if(!P.air&&P.y>floorY){P.air=true;P.vy=0}
- if(P.air){const fl=P.vy<=0;P.vy-=40*dt;P.vy=Math.max(-60,P.vy);P.y+=P.vy*dt;if(fl&&P.y<=floorY){P.y=floorY;P.air=false;P.land=Math.min(1,-P.vy/35);if(P.form){if(floorY===0){quake(5,1);ring(P.x,0,P.z,9)}else{shake=.5;dust(P.x,P.y,P.z,6,2)}}}}
+ if(P.air){const fl=P.vy<=0;P.vy-=40*dt;P.vy=Math.max(-60,P.vy);P.y+=P.vy*dt;if(fl&&P.y<=floorY){P.y=floorY;P.air=false;P.land=Math.min(1,-P.vy/35);if(P.form&&P.vy<-30){crater(P.x,P.y,P.z,-P.vy/8);burst(P.x,P.y+.5,P.z,10,.6)}if(P.form){if(floorY===0){quake(5,1);ring(P.x,0,P.z,9)}else{shake=.5;dust(P.x,P.y,P.z,6,2)}}}}
  if(!P.form)P.hp=Math.min(100,P.hp+3*dt);
- P.atk-=dt;P.walk+=Math.abs(P.v)*dt*.55;
+ P.atk-=dt;P.walk+=Math.abs(P.v)*dt*(P.run?.36:.55);
+ const st=Math.sin(P.walk)>0;if(st!==P.step){P.step=st;if(P.form&&!P.air&&Math.abs(P.v)>16){dust(P.x,P.y,P.z,2,2.4);shake=Math.max(shake,.16)}}
  spawn-=dt;if(P.form&&spawn<=0&&E.length<2+level){enemy();spawn=Math.max(1.2,4-level*.4)}
  B.forEach(b=>{if(b.gun===undefined||b.hp<=0||!P.form)return;b.gun-=dt;const d=Math.hypot(P.x-b.x,P.z-b.z);if(b.gun<=0&&d<60){const m=mesh(shellGeo,shellMat,b.x,13,b.z),v=new T3.Vector3(P.x,P.y+2,P.z).sub(m.position).setLength(24);Sh.push({m,v,t:4,dmg:5});b.gun=2.2}});
  E.forEach(e=>{const p=e.m.position,dx=P.x-p.x,dz=P.z-p.z,d=Math.hypot(dx,dz)||1;e.m.rotation.y=Math.atan2(dx,dz);
@@ -235,7 +249,12 @@ function update(dt){
  if(P.hp<=0)end(false);else if(B.every(b=>b.house||b.hp<=0&&b.m.position.y<=-b.h))end(true);
 }
 function effects(dt){
- D=D.filter(d=>{d.t-=dt;const p=d.m.position;p.addScaledVector(d.v,dt);
+ for(let i=smokes.length-1;i>=0;i--){const q=smokes[i];q.t-=dt;q.c-=dt;if(q.c<=0){q.c=.3;dust(q.x,1,q.z,1,q.s)}if(q.t<=0)smokes.splice(i,1)}
+ D=D.filter(d=>{d.t-=dt;const p=d.m.position;if(d.decal){d.m.material.opacity=Math.min(1,d.t/4);if(d.t<=0){sc.remove(d.m);d.m.material.dispose();return false}return true}
+  if(d.rigid){if(d.t<1.5)p.y-=dt*2;else{d.v.y-=30*dt;d.v.multiplyScalar(1-dt*.1);p.addScaledVector(d.v,dt);const r=d.m.rotation;r.x+=d.a.x*dt;r.y+=d.a.y*dt;r.z+=d.a.z*dt;
+     if(p.y<d.half){p.y=d.half;if(d.v.y<-9){dust(p.x,.3,p.z,1,3);shake=Math.max(shake,.25)}d.v.y*=-.22;d.v.x*=.82;d.v.z*=.82;d.a.multiplyScalar(.8);const q=Math.PI/2,k=Math.min(1,dt*7);r.x+=(Math.round(r.x/q)*q-r.x)*k;r.z+=(Math.round(r.z/q)*q-r.z)*k}}
+   if(d.t<=0){sc.remove(d.m);return false}return true}
+  p.addScaledVector(d.v,dt);
   if(d.dust){d.m.scale.multiplyScalar(1+dt*.9);d.m.material.opacity=Math.min(1,d.t)}
   else{d.v.y-=28*dt;d.m.rotation.x+=dt*5;d.m.rotation.z+=dt*3;if(p.y<.2){p.y=.2;d.v.multiplyScalar(.6);d.v.y*=-.4;d.v.x*=.8;d.v.z*=.8}}
   if(d.t<=0){sc.remove(d.m);if(d.dust)d.m.material.dispose();return false}return true});
@@ -248,9 +267,9 @@ function pose(){
  P.grow=Math.min(1,P.grow+.05);const k=.4+.6*P.grow;
  hero.visible=!!P.form;human.visible=!P.form;hero.scale.setScalar(.58*k);human.position.set(P.x,P.y,P.z);human.rotation.y=P.yaw;swing(human,P.air?.5:Math.sin(P.walk*1.6)*.6);
  hero.position.set(P.x,P.y,P.z);hero.rotation.y=P.yaw;
- const run=Math.min(1,Math.abs(P.v)/14),s=P.air?0:Math.sin(P.walk)*.75*run,hit=P.atk>0?Math.sin(Math.min(1,(.4-P.atk)/.4)*Math.PI):0;
+ const run=Math.min(1,Math.abs(P.v)/14),s=P.air?0:Math.sin(P.walk)*(P.run?1.05:.75)*run,hit=P.atk>0?Math.sin(Math.min(1,(.4-P.atk)/.4)*Math.PI):0;
  legs.forEach((l,i)=>{const a=i?-s:s;l.rotation.x=P.air?-.6:a-P.land*.7;l.userData.k.rotation.x=P.air?1.2:Math.max(0,-a)*1.3+P.land*1.4});
- torso.position.y=2.1+Math.sin(T*2)*.05+Math.abs(s)*.15-P.land*.55;torso.rotation.x=.18+run*.22+P.land*.35+(P.air?-.15:0);torso.rotation.y=(P.side?-1:1)*hit*.4;head.rotation.x=-torso.rotation.x*.7;
+ torso.position.y=2.1+Math.sin(T*2)*.05+Math.abs(s)*.15-P.land*.55;torso.rotation.x=.18+run*(P.run?.5:.22)+P.land*.35+(P.air?-.15:0);torso.rotation.y=(P.side?-1:1)*hit*.4;head.rotation.x=-torso.rotation.x*.7;
  arms.forEach((a,i)=>{const punch=i===P.side?hit:0;a.rotation.x=held?-2.9:(i?s:-s)*.8-.15-punch*1.8+(P.air?-.9:0);a.userData.f.rotation.x=held?-.2:-.55-run*.4+punch*.5});
  tail.forEach((t,i)=>{t.rotation.y=Math.sin(T*3-i*.7)*(.1+run*.15);t.rotation.x=P.air?Math.max(-.2,Math.min(.2,P.vy*.006)):0});
  hero.scale.y*=1-P.land*.12;
@@ -259,7 +278,7 @@ function pose(){
 let last=0;
 function loop(t){
  const dt=Math.min(.033,(t-last)/1000||0);last=t;
- if(state==='play')update(dt);
+ if(state==='play'){update(dt/2);for(const k in once)delete once[k];if(state==='play')update(dt/2)}
  effects(dt);city(dt);throwStep(dt);B.forEach(b=>b.m.visible=b.m.position.y>-b.h-1&&Math.hypot(b.x-P.x,b.z-P.z)<190);for(const k in once)delete once[k];pose();
  camYaw+=Math.atan2(Math.sin(P.yaw-camYaw),Math.cos(P.yaw-camYaw))*Math.min(1,dt*4);
  shake=Math.max(0,shake-dt*2);
