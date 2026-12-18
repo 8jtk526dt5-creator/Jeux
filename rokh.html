@@ -33,16 +33,17 @@ canvas{position:fixed;inset:0}
 #map{position:fixed;right:12px;top:calc(100px + env(safe-area-inset-top));width:96px;height:96px;border-radius:50%;background:#000a;border:2px solid #fff4;pointer-events:none}
 #news{font-size:12px;color:#c9c0e6;line-height:1.5;max-width:320px}
 #resume{font:700 19px system-ui;padding:14px 34px;border:0;border-radius:30px;background:#22c55e;color:#161a24}
+#home2{padding:12px 22px;border-radius:26px;background:#ffffff1f;border:1px solid #fff6;color:#fff;font:700 15px system-ui;text-decoration:none}
 </style>
 </head>
 <body>
 <div id="hud"><div>VIE<div class="bar"><i id="hp" style="background:#ef4444"></i></div>FUREUR<div class="bar"><i id="rg" style="background:#f59e0b"></i></div>PUISSANCE DU SAUT<div class="bar"><i id="pw" style="background:#22d3ee;width:0"></i></div></div><div id="info" style="text-align:right"></div></div>
-<a id="home" href="https://shlom.lipski.be/" target="_top">☰ MES JEUX</a>
+<a id="home" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ MES JEUX</a>
 <canvas id="map" width="96" height="96"></canvas>
 <div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 12</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 13</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -376,7 +377,8 @@ function effects(dt){
  B.forEach(b=>{if(b.fall&&b.m.position.y>-b.h-2){b.fall+=dt*9;b.m.position.y-=b.fall*dt;b.m.rotation.x+=dt*.12;b.m.position.x=b.x+rnd(-.2,.2);shake=Math.max(shake,.25);if(Math.random()<.4&&b.m.position.y>-b.h)dust(b.x,.5,b.z,1,b.w*.7)}});
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
-const NEWS=['v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
+const NEWS=['v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
