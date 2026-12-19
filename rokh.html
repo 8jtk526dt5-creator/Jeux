@@ -47,7 +47,7 @@ canvas{position:fixed;inset:0}
 <div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 17</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 18</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -153,7 +153,7 @@ function rig(skinM,plate,horn,fx,isNova){
   for(let i=0;i<7;i++){const o=mesh(new T3.OctahedronGeometry(.2),i%2?nova:gold,0,0,0,root);o.scale.y=2;halo.push(o)}}
  const l=new T3.PointLight(fx.emissive,1.3,16);l.position.set(0,3.4,1.4);root.add(l);
  return{root,torso,head,arms,legs,tail,wings,halo}}
-const FS=[{n:'Élie Varen',sc:.58,pw:1,sp:1,jp:1,ar:1},{n:'Rokh Éveil',sc:.46,pw:1,sp:.9,jp:.8,ar:1},{n:'Rokh',sc:.58,pw:2,sp:1,jp:1,ar:1.5},{n:'Rokh Titan',sc:.74,pw:3,sp:1.05,jp:1.1,ar:2.2},{n:'Rokh Nova',sc:.8,pw:5,sp:1.2,jp:1.25,ar:3.5},{n:'Rokh Ultime',sc:1,pw:8,sp:1.35,jp:1.4,ar:6}];
+const FS=[{n:'Élie Varen',sc:.58,pw:1,sp:1,jp:1,ar:1,rc:1.5,rv:99},{n:'Rokh Éveil',sc:.46,pw:1,sp:.9,jp:.8,ar:1,rc:1.5,rv:26},{n:'Rokh',sc:.58,pw:2,sp:1,jp:1,ar:1.5,rc:2,rv:21},{n:'Rokh Titan',sc:.74,pw:3,sp:1.05,jp:1.1,ar:2.2,rc:2.8,rv:17},{n:'Rokh Nova',sc:.8,pw:5,sp:1.2,jp:1.25,ar:3.5,rc:3.8,rv:12},{n:'Rokh Ultime',sc:1,pw:8,sp:1.35,jp:1.4,ar:6,rc:5,rv:6}];
 const F=()=>FS[P.form]||FS[0];
 const mk=(c,r,m)=>new T3.MeshStandardMaterial({color:c,roughness:r,metalness:m}),glowM=(c,e)=>new T3.MeshStandardMaterial({color:c,emissive:e,emissiveIntensity:1.5,roughness:.2});
 const skinA=new T3.MeshStandardMaterial({map:hideTex,color:0xa8c0a0,roughness:.75}),fxA=glowM(0x9be07a,0x4fb030),
@@ -227,7 +227,7 @@ function grab(){
 function throwStep(dt){
  if(held){held.m.position.set(P.x,P.y+4.3,P.z);held.m.rotation.set(0,P.yaw+(held.ph===undefined&&!held.type?Math.PI/2:0),0)}
  for(let i=thrown.length-1;i>=0;i--){const o=thrown[i],p=o.m.position,person_=o.ph!==undefined;o.vel.y-=32*dt;o.vel.multiplyScalar(1-dt*.15);p.addScaledVector(o.vel,dt);o.m.rotation.x+=o.spin[0]*dt;o.m.rotation.y+=o.spin[1]*dt;o.m.rotation.z+=o.spin[2]*dt;p.x=Math.max(-460,Math.min(460,p.x));p.z=Math.max(-460,Math.min(460,p.z));
-  if(!o.hitDone){const b=near(p.x,p.z,1).find(b=>p.y<b.h);if(b){o.hitDone=1;o.vel.x*=-.15;o.vel.z*=-.15;if(!person_){hitB(b,o.big?4:2);dust(p.x,p.y,p.z,8,4)}}
+  if(!o.hitDone){const b=near(p.x,p.z,1).find(b=>p.y<b.h);if(b){o.hitDone=1;o.vel.x*=-.15;o.vel.z*=-.15;if(!person_){hitB(b,(o.big?4:2)+F().pw);dust(p.x,p.y,p.z,8,4)}}
    E.forEach(e=>{if(!person_&&!e.fly&&e.m.position.distanceTo(p)<5){knock(e,o.vel.x,o.vel.z,22);hurt(e,4)}})}
   if(p.y<=0){p.y=0;if(o.vel.y<-7&&o.bounce<(person_?2:1)){o.bounce++;o.vel.y*=-.35;o.vel.x*=.6;o.vel.z*=.6;o.spin=o.spin.map(v=>v*.6);dust(p.x,.3,p.z,3,2);continue}o.m.rotation.set(0,0,0);o.thr=0;thrown.splice(i,1);
    if(person_){o.pos=o.axis?p.z:p.x;o.fix=o.axis?p.x:p.z;o.stun=2;o.m.rotation.x=-1.45;p.y=.3;dust(p.x,.3,p.z,3,1.5)}
@@ -358,8 +358,8 @@ function update(dt){
  const nx=Math.max(-460,Math.min(460,P.x+fx*sp2*(P.air&&P.form?1.3:1)*dt)),nz=Math.max(-460,Math.min(460,P.z+fz*sp2*(P.air&&P.form?1.3:1)*dt));
  const bx=solid(nx,P.z);if(!bx)P.x=nx;const bz=solid(P.x,nz);if(!bz)P.z=nz;
  const wall=bx||bz;
- if(wall&&P.form&&fwd>.3&&wall.h>5&&!wall.tree&&(P.air||Math.abs(P.v)<=18)){P.climb=wall;const cx=Math.max(wall.x-wall.w/2,Math.min(wall.x+wall.w/2,P.x)),cz=Math.max(wall.z-wall.d/2,Math.min(wall.z+wall.d/2,P.z));P.yaw=bx?(cx>P.x?Math.PI/2:-Math.PI/2):(cz>P.z?0:Math.PI);P.y=Math.max(P.y,.2)}
- else if(wall&&P.form&&Math.abs(P.v)>18&&P.ram<=0){P.ram=.5;hitB(wall,(wall.house?2:1)*F().pw);P.kx=-fx*7;P.kz=-fz*7;P.v*=.25;shake=1}
+ if(wall&&P.form&&fwd>.3&&wall.h>5&&!wall.tree&&(P.air||Math.abs(P.v)<=F().rv)){P.climb=wall;const cx=Math.max(wall.x-wall.w/2,Math.min(wall.x+wall.w/2,P.x)),cz=Math.max(wall.z-wall.d/2,Math.min(wall.z+wall.d/2,P.z));P.yaw=bx?(cx>P.x?Math.PI/2:-Math.PI/2):(cz>P.z?0:Math.PI);P.y=Math.max(P.y,.2)}
+ else if(wall&&P.form&&Math.abs(P.v)>F().rv&&P.ram<=0){const pw=F().pw;P.ram=Math.max(.12,.5-.05*pw);hitB(wall,(wall.house?2:1)*pw);if(pw>=5){P.v*=.85}else{P.kx=-fx*7;P.kz=-fz*7;P.v*=.25}shake=Math.max(shake,.4+pw*.1)}
  const floorY=Math.max(0,...near(P.x,P.z,R).filter(b=>P.y>=b.h-.6).map(b=>b.h));
  if(P.climb){const w=P.climb;P.v=0;P.kx=P.kz=0;P.air=false;P.vy=0;
   if(!P.form||w.hp<=0){P.climb=null;P.air=true}
@@ -368,16 +368,17 @@ function update(dt){
    if(once.punch){P.atk=.4;P.side^=1;hitB(w,F().pw)}
    if(P.y>=w.h-.3){P.y=w.h;P.x+=Math.sin(P.yaw)*2.5;P.z+=Math.cos(P.yaw)*2.5;P.climb=null}else if(P.y<=0){P.y=0;P.climb=null}}
  }else{
- if(once.morph){if(held)grab();P.form=(P.form+1)%6;snd('mut');toast(FS[P.form].n,'#c4b5fd');P.climb=null;P.grow=0;shake=.6;burst(P.x,P.y+2,P.z,12,.6);dust(P.x,P.y,P.z,14,3.5)}
+ if(once.morph){if(held)grab();P.form=(P.form+1)%6;snd('mut');toast(FS[P.form].n+(P.form?' · force '+FS[P.form].pw:''),'#c4b5fd');P.climb=null;P.grow=0;shake=.6;burst(P.x,P.y+2,P.z,12,.6);dust(P.x,P.y,P.z,14,3.5)}
  const hold=K.jump||keys.j;P.charge=hold?Math.min(1,P.charge+dt/2.5):P.air?P.charge:0;
  if((once.jump||hold)&&!P.air){P.vy=P.form?(28+32*P.charge)*F().jp:12;P.air=true;if(P.form){snd('jump');dust(P.x,P.y,P.z,3+Math.round(P.charge*8),2+P.charge*3);if(P.charge>.4){ring(P.x,P.y,P.z,4+P.charge*7);shake=Math.max(shake,P.charge*.5)}}}
  if(once.grab&&P.form)grab();
- if(once.punch&&P.form&&!held&&P.atk<=0){snd('punch');P.atk=.4;P.side^=1;const hx=P.x+fx*2,hz=P.z+fz*2;
-  near(hx,hz,1.5).filter(b=>P.y<b.h+1).forEach(b=>hitB(b,F().pw));
+ if(once.punch&&P.form&&!held&&P.atk<=0){snd('punch');P.atk=.4;P.side^=1;const rc=F().rc,hx=P.x+fx*(1.2+rc*.6),hz=P.z+fz*(1.2+rc*.6);
+  near(hx,hz,rc).filter(b=>P.y<b.h+1).forEach(b=>hitB(b,F().pw));
+  if(F().pw>=3){const hx2=P.x+fx*(2+rc*1.5),hz2=P.z+fz*(2+rc*1.5);near(hx2,hz2,rc*1.2).filter(b=>P.y<b.h+1).forEach(b=>hitB(b,F().pw-1));if(F().pw>=5)ring(hx2,P.y,hz2,rc*2)}
   E.forEach(e=>{const p=e.m.position,big=e.type==='behemoth';if(Math.hypot(p.x-hx,p.z-hz)<(big?6:4)&&Math.abs(p.y-P.y-2)<(big?9:7)){shake=Math.max(shake,.5);dust(p.x,p.y+2,p.z,4,2);knock(e,fx,fz,34);hurt(e,F().pw)}})}
- if(once.slam&&P.form&&P.rage>=100&&!P.air){P.rage=0;P.atk=.6;P.sl=.6;quake(14+F().pw*2,4)}
+ if(once.slam&&P.form&&P.rage>=100&&!P.air){P.rage=0;P.atk=.6;P.sl=.6;quake(14+F().pw*3,4+F().pw)}
  if(!P.air&&P.y>floorY){P.air=true;P.vy=0}
- if(P.air){const fl=P.vy<=0;P.vy-=40*dt;P.vy=Math.max(P.form>=4&&(K.jump||keys.j)?-7:-60,P.vy);P.y+=P.vy*dt;if(fl&&P.y<=floorY){P.y=floorY;P.air=false;P.land=Math.min(1,-P.vy/35);if(P.form&&P.vy<-30){snd('land');crater(P.x,P.y,P.z,-P.vy/8);burst(P.x,P.y+.5,P.z,10,.6)}if(P.form){if(floorY===0){quake(5,1);ring(P.x,0,P.z,9)}else{shake=.5;dust(P.x,P.y,P.z,6,2)}}}}
+ if(P.air){const fl=P.vy<=0;P.vy-=40*dt;P.vy=Math.max(P.form>=4&&(K.jump||keys.j)?-7:-60,P.vy);P.y+=P.vy*dt;if(fl&&P.y<=floorY){P.y=floorY;P.air=false;P.land=Math.min(1,-P.vy/35);if(P.form&&P.vy<-30){snd('land');crater(P.x,P.y,P.z,-P.vy/8);burst(P.x,P.y+.5,P.z,10,.6)}if(P.form){if(floorY===0){quake(5+F().pw*1.5,F().pw>=8&&P.vy<-30?3:F().pw>=5?2:1);ring(P.x,0,P.z,9)}else{shake=.5;dust(P.x,P.y,P.z,6,2)}}}}
  if(!P.form)P.hp=Math.min(100,P.hp+3*dt);
  }
  P.atk-=dt;P.walk+=Math.abs(P.v)*dt*(P.run?.36:.55);
@@ -404,7 +405,7 @@ function effects(dt){
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
 document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
-const NEWS=['v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+const NEWS=['v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
