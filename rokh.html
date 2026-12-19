@@ -47,7 +47,7 @@ canvas{position:fixed;inset:0}
 <div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 14</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 15</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -59,7 +59,15 @@ ren.toneMapping=T3.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;ren.output
 document.body.prepend(ren.domElement);
 const sc=new T3.Scene();sc.fog=new T3.Fog(0xc99a7c,90,330);
 const cam=new T3.PerspectiveCamera(60,1,.1,600);
-let baseFov=72;function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;baseFov=cam.fov=cam.aspect<1?72:55;cam.updateProjectionMatrix()}
+let baseFov=72;const cvs=ren.domElement,cp=new Map(),clampN=(v,a,b)=>Math.max(a,Math.min(b,v));let pd=0;
+function pdist(){const a=[...cp.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1}
+cvs.addEventListener('pointerdown',e=>{cp.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:performance.now()});try{cvs.setPointerCapture(e.pointerId)}catch(_){}if(cp.size===2)pd=pdist()});
+cvs.addEventListener('pointermove',e=>{const p=cp.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;lastDrag=performance.now();
+ if(cp.size===1){camOff-=dx*.009;camPitch=clampN(camPitch+dy*.006,.05,1.3)}else if(cp.size>=2){const d=pdist();camZoom=clampN(camZoom*pd/d,.5,2);pd=d}});
+const endp=e=>{const p=cp.get(e.pointerId);if(!p)return;const now=performance.now();if(Math.hypot(p.x-p.sx,p.y-p.sy)<8&&now-p.t<250){if(now-lastTap<350){camOff=0;camPitch=.5;camZoom=1;lastDrag=-9999}lastTap=now}cp.delete(e.pointerId)};
+['pointerup','pointercancel'].forEach(n=>cvs.addEventListener(n,endp));
+cvs.addEventListener('wheel',e=>{camZoom=clampN(camZoom*(1+e.deltaY*.001),.5,2);e.preventDefault()},{passive:false});
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;baseFov=cam.fov=cam.aspect<1?72:55;cam.updateProjectionMatrix()}
 addEventListener('resize',size);size();
 
 function tex(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T3.CanvasTexture(c);t.wrapS=t.wrapT=T3.RepeatWrapping;t.anisotropy=4;t.encoding=T3.sRGBEncoding;return t}
@@ -156,7 +164,7 @@ function person(shirt){const g=new T3.Group();g.rotation.order='YXZ';mesh(gChest
  const two=(x,y,g1,g2,l,m1,m2,end,m3)=>{const p=joint(x,y,0,g);mesh(g1,m1,0,0,0,p);const k=joint(0,-l,0,p);mesh(g2,m2,0,0,0,k);const e=mesh(end,m3,0,-l,end===gShoe?.08:0,k);e.scale.set(.85,.65,end===gShoe?1.5:.85);p.userData.k=k;return p};
  g.userData.l=[two(-.14,.94,gThigh,gShin,.47,jean,jean,gShoe,hair),two(.14,.94,gThigh,gShin,.47,jean,jean,gShoe,hair),two(-.4,1.6,gArm,gFore,.4,shirt,skin,gShoe,skin),two(.4,1.6,gArm,gFore,.4,shirt,skin,gShoe,skin)];sc.add(g);return g}
 function swing(g,s){const l=g.userData.l;l[0].rotation.x=s;l[1].rotation.x=-s;l[2].rotation.x=-s;l[3].rotation.x=s;l.forEach((p,i)=>p.userData.k.rotation.x=i<2?Math.max(0,i?-s:s)*1.2:-.25-Math.abs(s)*.4)}
-let FD=.016,AC=null,muted=false,combo=0,comboT=0,mult=1,fl=0,toastT=0,qlv=0,qa=0,qn=0,cullD=190;
+let FD=.016,AC=null,muted=false,combo=0,comboT=0,mult=1,fl=0,toastT=0,qlv=0,qa=0,qn=0,cullD=190,camOff=0,camPitch=.5,camZoom=1,lastDrag=-9999,lastTap=0;
 function addScore(n){score+=Math.round(n*mult)}
 function bump(n){combo+=n;comboT=4;mult=Math.min(5,1+Math.floor(combo/6))}
 function toast(m,c){const e=$('toast');e.textContent=m;e.style.color=c||'#fff';e.style.opacity=1;toastT=2.4}
@@ -387,7 +395,7 @@ function effects(dt){
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
 document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
-const NEWS=['v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+const NEWS=['v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
@@ -430,9 +438,13 @@ function loop(t){
  if(state==='play'){update(dt/2);for(const k in once)delete once[k];if(state==='play')update(dt/2)}
  effects(dt);city(dt);throwStep(dt);B.forEach(b=>b.m.visible=b.m.position.y>-b.h-1&&Math.hypot(b.x-P.x,b.z-P.z)<cullD);for(const k in once)delete once[k];FD=dt||.016;pose();
  camYaw+=Math.atan2(Math.sin(P.yaw-camYaw),Math.cos(P.yaw-camYaw))*Math.min(1,dt*4);
+ if(keys.q||keys.Q){camOff+=dt*2.2;lastDrag=performance.now()}if(keys.e||keys.E){camOff-=dt*2.2;lastDrag=performance.now()}
+ if(performance.now()-lastDrag>2000&&Math.abs(P.v)>3){camOff-=camOff*Math.min(1,dt*1.5);camPitch+=(.5-camPitch)*Math.min(1,dt*1.5)}
+ camOff=Math.atan2(Math.sin(camOff),Math.cos(camOff));
  shake=Math.max(0,shake-dt*2);
- const cd=P.form?12:8;cam.position.set(P.x-Math.sin(camYaw)*cd+rnd(-shake,shake),(P.form?7:5)+P.y+rnd(-shake,shake),P.z-Math.cos(camYaw)*cd);
- cam.lookAt(P.x+Math.sin(camYaw)*5,2+P.y,P.z+Math.cos(camYaw)*5);
+ {const cy=camYaw+camOff,tg=(P.form?F().sc*3.2:2)+P.y,base=(P.form?13.5:9.5)*camZoom,ce=Math.cos(camPitch),se=Math.sin(camPitch);let dd=base,cx,cz,ch;
+  for(let i=0;i<7;i++){cx=P.x-Math.sin(cy)*ce*dd;cz=P.z-Math.cos(cy)*ce*dd;ch=tg+se*dd;if(ch<.6)ch=.6;if(!near(cx,cz,1.3).some(b=>ch<b.h+.5))break;dd*=.72}
+  cam.position.set(cx+rnd(-shake,shake),ch+rnd(-shake,shake),cz);const fw=Math.max(0,1-Math.abs(camOff)*1.2)*4;cam.lookAt(P.x+Math.sin(camYaw)*fw,tg-.3,P.z+Math.cos(camYaw)*fw)}
  sun.position.set(P.x+35,55,P.z+20);sun.target.position.set(P.x,0,P.z);sky.position.set(P.x,0,P.z);mounts.position.set(P.x*.9,0,P.z*.9);
  $('hp').style.width=Math.max(0,P.hp)+'%';$('rg').style.width=P.rage+'%';$('pw').style.width=P.charge*100+'%';
  $('info').innerHTML=FS[P.form].n+'<br>Quartier '+level+'<br>Score '+score+'<br>Base '+'↑↖←↙↓↘→↗'[((Math.round(Math.atan2(Math.sin(Math.atan2(-P.x,145-P.z)-P.yaw),Math.cos(Math.atan2(-P.x,145-P.z)-P.yaw))/.785)+8)%8)]+' '+B.filter(b=>b.base&&b.hp>0).length;
