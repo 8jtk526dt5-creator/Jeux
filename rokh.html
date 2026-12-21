@@ -47,7 +47,7 @@ canvas{position:fixed;inset:0}
 <div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 20</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 21</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -160,7 +160,7 @@ function rig(skinM,plate,horn,fx,isNova){
   for(let i=0;i<7;i++){const o=mesh(new T3.OctahedronGeometry(.2),i%2?nova:gold,0,0,0,root);o.scale.y=2;halo.push(o)}}
  const l=new T3.PointLight(fx.emissive,1.3,16);l.position.set(0,3.4,1.4);root.add(l);
  return{root,torso,head,jaw,arms,legs,tail,wings,halo}}
-const FS=[{n:'Élie Varen',sc:.58,pw:1,sp:1,jp:1,ar:1,rc:1.5,rv:99},{n:'Rokh Éveil',sc:.46,pw:1,sp:.9,jp:.8,ar:1,rc:1.5,rv:26},{n:'Rokh',sc:.58,pw:2,sp:1,jp:1,ar:1.5,rc:2,rv:21},{n:'Rokh Titan',sc:.74,pw:3,sp:1.05,jp:1.1,ar:2.2,rc:2.8,rv:17},{n:'Rokh Nova',sc:.8,pw:5,sp:1.2,jp:1.25,ar:3.5,rc:3.8,rv:12},{n:'Rokh Ultime',sc:1,pw:8,sp:1.35,jp:1.4,ar:6,rc:5,rv:6}];
+const FS=[{n:'Élie Varen',sc:.58,pw:1,sp:1,jp:1,ar:1,rc:1.5,rv:99},{n:'Rokh Éveil',sc:.46,pw:1,sp:.9,jp:.8,ar:1,rc:1.5,rv:39},{n:'Rokh',sc:.58,pw:2,sp:1,jp:1,ar:1.5,rc:2,rv:31},{n:'Rokh Titan',sc:.74,pw:3,sp:1.05,jp:1.1,ar:2.2,rc:2.8,rv:25},{n:'Rokh Nova',sc:.8,pw:5,sp:1.2,jp:1.25,ar:3.5,rc:3.8,rv:18},{n:'Rokh Ultime',sc:1,pw:8,sp:1.35,jp:1.4,ar:6,rc:5,rv:9}];
 const F=()=>FS[P.form]||FS[0];
 const mk=(c,r,m)=>new T3.MeshStandardMaterial({color:c,roughness:r,metalness:m}),glowM=(c,e)=>new T3.MeshStandardMaterial({color:c,emissive:e,emissiveIntensity:1.5,roughness:.2});
 const skinA=new T3.MeshStandardMaterial({map:hideTex,color:0xa8c0a0,roughness:.75}),fxA=glowM(0x9be07a,0x4fb030),
@@ -407,7 +407,7 @@ function update(dt){
  T+=dt;comboT-=dt;if(comboT<=0&&combo){combo=0;mult=1}
  const turn=jx+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),fwd=-jy+(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);
  P.turn+=(Math.max(-1,Math.min(1,turn))-P.turn)*Math.min(1,dt*6);
- P.yaw-=turn*(P.run?1.9:2.3)*dt;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),sp=fwd*13*(P.run?2.1:1)*F().sp;if(once.run){P.run^=1;$('runb').style.boxShadow=P.run?'0 0 0 4px #7dd3fc':''}
+ P.yaw-=turn*(P.run?1.9:2.3)*dt;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),sp=fwd*14*(P.run?3.3:1)*F().sp;if(once.run){P.run^=1;$('runb').style.boxShadow=P.run?'0 0 0 4px #7dd3fc':''}
  const R=P.form?.6+F().sc*.75:.4;P.v+=(sp*(P.form?1.15:.55)-P.v)*Math.min(1,dt*(P.air?2:P.form?5:10));
  const sp2=P.v,damp=Math.exp(-4*dt);P.land=Math.max(0,P.land-dt*3);
  const solid=(x,z)=>near(x,z,R).find(b=>P.y<b.h-.5);
@@ -463,7 +463,7 @@ function effects(dt){
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
 document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
-const NEWS=['v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+const NEWS=['v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
@@ -521,7 +521,7 @@ function loop(t){
  comboT>0&&combo>1?$('combo').textContent='COMBO x'+mult+' ('+combo+')':$('combo').textContent='';
  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
  fl=Math.max(0,fl-dt*4);$('flash').style.opacity=Math.max(fl,state==='play'&&P.hp<30?.25+.15*Math.sin(T*6):0);
- cam.fov+=(baseFov+Math.min(1,Math.abs(P.v)/22)*8+(P.air&&P.form?4:0)-cam.fov)*Math.min(1,dt*4);cam.updateProjectionMatrix();
+ cam.fov+=(baseFov+Math.min(1,Math.abs(P.v)/40)*10+(P.air&&P.form?4:0)-cam.fov)*Math.min(1,dt*4);cam.updateProjectionMatrix();
  if(state==='play'&&raw<.25){qa+=raw;qn++;if(qa>2.5){const fps=qn/qa;qa=qn=0;if(fps<38&&qlv<3){setQ(qlv+1);toast('Qualité ajustée pour plus de fluidité','#9cf')}}}
  minimap();ren.render(sc,cam);requestAnimationFrame(loop);
 }
