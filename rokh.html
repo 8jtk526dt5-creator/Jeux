@@ -50,7 +50,7 @@ canvas{position:fixed;inset:0}
 <div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 24</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 5 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 25</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -158,18 +158,19 @@ function rig(skinM,plate,horn,fx,isNova){
   cone(fx,.13,.6,q*.34,-.35,-.25,f,-2.3,-q*.4);a.userData.f=f;return a});
  const legs=[-1,1].map(q=>{const l=joint(q*.6,2.1,0,root);limb(skinM,.46,.29,1.05,l);muscle(skinM,.42,.6,.45,q*.05,-.35,.05,l);const k=joint(0,-1.05,0,l);limb(skinM,.3,.2,.85,k);muscle(plate,.24,.24,.16,0,0,.3,k);muscle(skinM,.28,.38,.3,0,-.28,-.14,k);
   muscle(plate,.38,.2,.58,0,-.9,.2,k);[-.22,0,.22].forEach(x=>cone(horn,.085,.34,x,-.95,.82,k,1.57));l.userData.k=k;return l});
- if(isNova){[-1,1].forEach(q=>{const w=joint(q*.55,1.9,-.75,torso);for(let i=0;i<5;i++){const b=joint(0,0,0,w);b.rotation.z=-q*(.55+i*.33);const blade=mesh(new T3.ConeGeometry(.2,3.4-i*.35,4),wingM,0,1.9-i*.16,0,b);blade.scale.z=.15;blade.castShadow=false}wings.push(w)});
+ if(isNova){
   const ha=mesh(new T3.TorusGeometry(.75,.055,8,40),nova,0,1.15,-.25,head);ha.rotation.x=1.35;
-  for(let i=0;i<7;i++){const o=mesh(new T3.OctahedronGeometry(.2),i%2?nova:gold,0,0,0,root);o.scale.y=2;halo.push(o)}}
+  for(let i=0;i<(isNova>1?12:7);i++){const o=mesh(new T3.OctahedronGeometry(.2),i%2?nova:gold,0,0,0,root);o.scale.y=2;halo.push(o)}
+  if(isNova>1){const h2=mesh(new T3.TorusGeometry(1.05,.04,8,48),gold,0,1.15,-.25,head);h2.rotation.x=1.35;[0,1,2].forEach(i=>cone(gold,.1,.7,(i-1)*.22,.62,-.1,head,-.3+Math.abs(i-1)*.15))}}
  const l=new T3.PointLight(fx.emissive,1.3,16);l.position.set(0,3.4,1.4);root.add(l);
  return{root,torso,head,jaw,arms,legs,tail,wings,halo}}
-const FS=[{n:'Élie Varen',sc:.58,pw:1,sp:1,jp:1,ar:1,rc:1.5,rv:99},{n:'Rokh Éveil',sc:.46,pw:1,sp:.9,jp:.8,ar:1,rc:1.5,rv:39},{n:'Rokh',sc:.58,pw:2,sp:1,jp:1,ar:1.5,rc:2,rv:31},{n:'Rokh Titan',sc:.74,pw:3,sp:1.05,jp:1.1,ar:2.2,rc:2.8,rv:25},{n:'Rokh Nova',sc:.8,pw:5,sp:1.2,jp:1.25,ar:3.5,rc:3.8,rv:18},{n:'Rokh Ultime',sc:1,pw:8,sp:1.35,jp:1.4,ar:6,rc:5,rv:9}];
+const FS=[{n:'Élie Varen',sc:.58,pw:1,sp:1,jp:1,ar:1,rc:1.5,rv:99},{n:'Rokh Éveil',sc:.46,pw:1,sp:.9,jp:.8,ar:1,rc:1.5,rv:39},{n:'Rokh',sc:.58,pw:2,sp:1,jp:1,ar:1.5,rc:2,rv:31},{n:'Rokh Titan',sc:.74,pw:3,sp:1.05,jp:1.1,ar:2.2,rc:2.8,rv:25},{n:'Rokh Nova',sc:.8,pw:5,sp:1.2,jp:1.25,ar:3.5,rc:3.8,rv:18},{n:'Rokh Ultime',sc:1,pw:8,sp:1.35,jp:1.4,ar:6,rc:5,rv:9},{n:'Rokh Absolu',sc:1.15,pw:12,sp:1.5,jp:1.55,ar:14,rc:6.5,rv:4}];
 const F=()=>FS[P.form]||FS[0];
 const mk=(c,r,m)=>new T3.MeshStandardMaterial({color:c,roughness:r,metalness:m}),glowM=(c,e)=>new T3.MeshStandardMaterial({color:c,emissive:e,emissiveIntensity:1.5,roughness:.2});
 const skinA=new T3.MeshStandardMaterial({map:hideTex,color:0xa8c0a0,roughness:.75}),fxA=glowM(0x9be07a,0x4fb030),
 skinT=new T3.MeshStandardMaterial({map:hideTex,color:0xff7a58,roughness:.5,metalness:.1}),plateT=mk(0x2a2020,.35,.6),fxT=glowM(0xffa030,0xff5a00),
-silver=mk(0xe8ecf4,.15,.9),crim=mk(0xb0102a,.25,.8),fxU=glowM(0xffffff,0xff2040);
-const RG=[()=>rig(skinA,skinA,bone,fxA),()=>rig(hide,hide,bone,lava),()=>rig(skinT,plateT,bone,fxT),()=>rig(obsid,gold,bone,nova,1),()=>rig(silver,crim,bone,fxU,1)],rigs=[];
+pearl=mk(0xf6f3ea,.1,1),aurum=glowM(0xfff1b8,0xffc23a),silver=mk(0xe8ecf4,.15,.9),crim=mk(0xb0102a,.25,.8),fxU=glowM(0xffffff,0xff2040);
+const RG=[()=>rig(skinA,skinA,bone,fxA),()=>rig(hide,hide,bone,lava),()=>rig(skinT,plateT,bone,fxT),()=>rig(obsid,gold,bone,nova,1),()=>rig(silver,crim,bone,fxU,1),()=>rig(pearl,gold,gold,aurum,2)],rigs=[];
 const getRig=i=>rigs[i]||(rigs[i]=RG[i]());
 // Personnages : corps modelés (muscles, visage, mains, chaussures) fusionnés en peu de maillages colorés
 const vcMat=new T3.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.02}),
@@ -541,7 +542,7 @@ function update(dt){
    if(once.punch){P.atk=.4;P.side^=1;hitB(w,F().pw)}
    if(P.y>=w.h-.3){P.y=w.h;P.x+=Math.sin(P.yaw)*2.5;P.z+=Math.cos(P.yaw)*2.5;P.climb=null}else if(P.y<=0){P.y=0;P.climb=null}}
  }else{
- if(once.morph){if(held)grab();P.form=(P.form+1)%6;snd('mut');toast(FS[P.form].n+(P.form?' · force '+FS[P.form].pw:''),'#c4b5fd');P.climb=null;P.grow=0;shake=.6;burst(P.x,P.y+2,P.z,12,.6);dust(P.x,P.y,P.z,14,3.5)}
+ if(once.morph){if(held)grab();P.form=(P.form+1)%7;snd('mut');toast(FS[P.form].n+(P.form?' · force '+FS[P.form].pw:''),'#c4b5fd');P.climb=null;P.grow=0;shake=.6;burst(P.x,P.y+2,P.z,12,.6);dust(P.x,P.y,P.z,14,3.5)}
  const hold=K.jump||keys.j;P.charge=hold?Math.min(1,P.charge+dt/2.5):P.air?P.charge:0;
  if((once.jump||hold)&&!P.air){P.vy=P.form?(28+32*P.charge)*F().jp:12;P.air=true;if(P.form){snd('jump');dust(P.x,P.y,P.z,3+Math.round(P.charge*8),2+P.charge*3);if(P.charge>.4){ring(P.x,P.y,P.z,4+P.charge*7);shake=Math.max(shake,P.charge*.5)}}}
  if(once.grab&&P.form)grab();
@@ -554,6 +555,7 @@ function update(dt){
  if(!P.air&&P.y>floorY){P.air=true;P.vy=0}
  if(P.air){const fl=P.vy<=0;P.vy-=40*dt;P.vy=Math.max(P.form>=4&&(K.jump||keys.j)?-7:-60,P.vy);P.y+=P.vy*dt;if(fl&&P.y<=floorY){P.y=floorY;P.air=false;P.land=Math.min(1,-P.vy/35);if(P.form&&P.vy<-30){snd('land');crater(P.x,P.y,P.z,-P.vy/8);burst(P.x,P.y+.5,P.z,10,.6)}if(P.form){if(floorY===0){quake(5+F().pw*1.5,F().pw>=8&&P.vy<-30?3:F().pw>=5?2:1);ring(P.x,0,P.z,9)}else{shake=.5;dust(P.x,P.y,P.z,6,2)}}}}
  if(!P.form)P.hp=Math.min(100,P.hp+3*dt);
+ if(F().ar>=14){P.hp=Math.min(100,P.hp+5*dt);P.rage=Math.min(100,P.rage+12*dt)}
  }
  P.atk-=dt;P.walk+=Math.abs(P.v)*dt*(P.run?.36:.55);
  const st=Math.sin(P.walk)>0;if(st!==P.step){P.step=st;if(P.form&&!P.air&&Math.abs(P.v)>16){dust(P.x,P.y,P.z,2,2.4);shake=Math.max(shake,.16)}}
@@ -579,7 +581,7 @@ function effects(dt){
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
 document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
-const NEWS=['v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+const NEWS=['v25 : plus d’ailes sur Nova et Ultime, nouvelle 6e forme : Rokh Absolu, sans faille','v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
