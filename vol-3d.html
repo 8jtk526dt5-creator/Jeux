@@ -1598,6 +1598,7 @@ function drawHUD(){
   hx.fillText('m',ax+aw/2,ay+ah/2+24);
   hx.fillStyle='#ff0'; hx.font='bold 11px Arial';
   hx.fillText('ALT',ax+aw/2,ay+15);
+  { const w=windVec(); hx.fillStyle='#8fd'; hx.font='10px Arial'; hx.fillText('VENT '+Math.round(AIRPORTS[chosenAirport].wind)+' kt  '+String(w.from).padStart(3,'0')+'°',ax+aw/2,ay+ah+14); }
 
   // ── BARRE GLIDESLOPE (bord droit) ────────────────────────────
   if(onApproach){
@@ -1978,7 +1979,8 @@ window.addEventListener('keyup',e=>{ keys[e.code]=false; });
 // Touch controls
 let touchZones={};
 let joystickActive=false;
-let rollVel=0, yawRateS=0, pitchVel=0;
+let rollVel=0, yawRateS=0, pitchVel=0, windT=0;
+function windVec(){ const ap=AIRPORTS[chosenAirport], sp=ap.wind*0.3; const to=(ap.hdg+180+35+180)*Math.PI/180; return {sp,x:Math.sin(to)*sp,z:Math.cos(to)*sp,from:Math.round(((ap.hdg+180+35)%360+360)%360)}; }
 let autoGuide=false, apPitch=0, thrustNow=0, alphaNow=0, isStalled=false;
 const PHYS={a320:{tmax:2.0,bank:0.65,rr:0.36,q:0.22},cessna:{tmax:1.4,bank:0.75,rr:0.65,q:0.35},rafale:{tmax:4.0,bank:1.1,rr:1.3,q:0.6},b747:{tmax:1.9,bank:.5,rr:.26,q:.18},learjet:{tmax:2.3,bank:.85,rr:.85,q:.4},atr72:{tmax:1.6,bank:.7,rr:.55,q:.3},concorde:{tmax:3.4,bank:.55,rr:.42,q:.24}};
 let joyX=0,joyY=0,joyStartX=0,joyStartY=0;
@@ -2237,7 +2239,9 @@ function guidanceCmd(spd,dt){
   const aimA=Math.min(along+lead,-150);               // dépassé : demi-tour vers l'axe d'approche
   let des=Math.atan2(ap.wx+fx*aimA-px, ap.wz+fz*aimA-pz);
   if(along>-150&&along<ap.len-300+60&&Math.abs(loc)<30) des=Math.atan2(fx,fz);  // sur la piste : cap piste
-  let e=des-yaw; e=Math.atan2(Math.sin(e),Math.cos(e));
+  const wv=windVec(); const gvx=vx+wv.x, gvz=vz+wv.z;
+  const trk=Math.hypot(gvx,gvz)>4?Math.atan2(gvx,gvz):yaw;   // route sol (dérive comprise)
+  let e=des-trk; e=Math.atan2(Math.sin(e),Math.cos(e));
   const PHg=PHYS[chosenPlane]||PHYS.a320;
   const desRoll=clampv(e*1.6,-PHg.bank,PHg.bank);
   const jx=clampv(desRoll/PHg.bank,-1,1);
@@ -2441,6 +2445,12 @@ function update(dt){
     if(spd<0.5){ showResult(); return; }
   }
 
+  { // vent : dérive + rafales/turbulence (plus fortes près du sol)
+    windT+=dt; const w=windVec(); const k=py<12?(0.6+py/30):1;
+    px+=w.x*dt; pz+=w.z*dt;
+    const gu=(vnoise(windT*0.7,1.7)-0.5)*2, gr=(vnoise(windT*0.9,9.3)-0.5)*2;
+    py+=gu*w.sp*0.25*k*dt*3; rollVel+=gr*w.sp*0.05*k*dt*6;
+  }
   px+=vx*dt; py+=vy*dt; pz+=vz*dt;
   py=Math.max(0,py);
 
