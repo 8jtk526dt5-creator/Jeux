@@ -50,7 +50,7 @@ canvas{position:fixed;inset:0}
 <div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 27</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 28</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -101,6 +101,13 @@ const floor=new T3.Mesh(new T3.PlaneGeometry(960,960),new T3.MeshStandardMateria
  const pole=new T3.InstancedMesh(new T3.CylinderGeometry(.09,.13,6,6),new T3.MeshStandardMaterial({color:0x2c2e33,roughness:.5,metalness:.6}),pts.length),head=new T3.InstancedMesh(new T3.BoxGeometry(.8,.16,.38),new T3.MeshStandardMaterial({color:0xfff2c4,emissive:0xffcf70,emissiveIntensity:1.6}),pts.length),d=new T3.Object3D();
  pts.forEach((p,i)=>{d.position.set(p[0],3,p[1]);d.updateMatrix();pole.setMatrixAt(i,d.matrix);d.position.set(p[0]+.3,6.05,p[1]);d.updateMatrix();head.setMatrixAt(i,d.matrix)});
  pole.frustumCulled=head.frustumCulled=false;sc.add(pole,head)}
+const LC=14,lightState=(grp,t)=>{const u=(t+(grp?7:0))%LC;return u<5.5?0:u<6.8?1:2},TLC=[0xff2a2a,0xffc21a,0x2aff6a],tlM=[[],[]];
+{const js=[];for(let k=-12;k<=12;k++)for(let j=-12;j<=12;j++)js.push([24*k+9.6,24*j+9.6],[24*k-1.6,24*j-1.6]);
+ const pl=new T3.InstancedMesh(new T3.CylinderGeometry(.07,.1,6,6),new T3.MeshStandardMaterial({color:0x2c2e33,roughness:.5,metalness:.6}),js.length),hd=new T3.InstancedMesh(new T3.BoxGeometry(.5,1.3,.5),new T3.MeshStandardMaterial({color:0x15161a,roughness:.6}),js.length),d=new T3.Object3D();
+ const lg=new T3.BoxGeometry(.3,.3,.3),lamps=[0,1].map(g=>[0,1,2].map(c=>{const m=new T3.MeshStandardMaterial({color:0x101010,emissive:TLC[c],emissiveIntensity:.05,roughness:.4});tlM[g][c]=m;const im=new T3.InstancedMesh(lg,m,js.length*2);im.frustumCulled=false;sc.add(im);return im}));
+ js.forEach((q,i)=>{d.position.set(q[0],3,q[1]);d.updateMatrix();pl.setMatrixAt(i,d.matrix);d.position.set(q[0],5.2,q[1]);d.updateMatrix();hd.setMatrixAt(i,d.matrix);
+  for(let g=0;g<2;g++)for(let f=0;f<2;f++)for(let c=0;c<3;c++){d.position.set(q[0]+(g===0?(f?.2:-.2):0),5.65-c*.4,q[1]+(g===1?(f?.2:-.2):0));d.updateMatrix();lamps[g][c].setMatrixAt(i*2+f,d.matrix)}});
+ pl.frustumCulled=hd.frustumCulled=false;sc.add(pl,hd)}
 
 const emT=[];
 const facades=[['#9b6a55',0],['#c9c2b4',0],['#4f6074',1],['#8c8478',2],['#7b3f35',0],['#d8d2c4',2],['#2f4a52',1],['#b08d5f',0],['#6d7178',3],['#e3d7bd',3],['#3b3f4a',1],['#a7573f',2],['#5d6b58',0],['#bfb8c4',3],['#8a6f8f',2],['#34506e',1]].map(([col,st])=>tex(256,256,(g,w)=>{const ec=document.createElement('canvas');ec.width=ec.height=256;const eg=ec.getContext('2d');eg.fillStyle='#ffb86b';const et=new T3.CanvasTexture(ec);et.wrapS=et.wrapT=T3.RepeatWrapping;et.encoding=T3.sRGBEncoding;emT.push(et);g.fillStyle=col;g.fillRect(0,0,w,w);grain(g,w,w,4000,.09);
@@ -261,10 +268,11 @@ for(let i=0;i<80;i++){const axis=i%2,near0=i<20,fix=(near0?(i%4<2?-24:0):lane())
 const glass=new T3.MeshStandardMaterial({color:0x1d2b3d,roughness:.15,metalness:.8}),tyre=mat(0x17181b);
 const silverW=mk(0xcccccc,.3,.9),headM=glowM(0xfff2c4,0xffe08a),tailM=glowM(0xff3030,0xc01010);
 for(let i=0;i<40;i++){const c=new T3.Group(),dir=i%4<2?1:-1,axis=i%2,paint=new T3.MeshStandardMaterial({color:[0xb91c1c,0x1d4ed8,0xf3f4f6,0x111827,0xeab308][i%5],roughness:.25,metalness:.6});
- box(1.7,.6,3.6,paint,0,.7,0,c);box(1.5,.55,1.9,glass,0,1.25,-.2,c);box(1.55,.1,1.7,paint,0,1.55,-.2,c);
- c.userData.wh=[];[-.85,.85].forEach(x=>[-1.2,1.2].forEach(z=>{const wg=new T3.Group();wg.position.set(x,.38,z);c.add(wg);mesh(new T3.CylinderGeometry(.38,.38,.25,14),tyre,0,0,0,wg).rotation.z=Math.PI/2;mesh(new T3.CylinderGeometry(.2,.2,.27,8),silverW,0,0,0,wg).rotation.z=Math.PI/2;c.userData.wh.push(wg)}));[-.6,.6].forEach(x=>{box(.4,.2,.1,headM,x,.8,1.8,c);box(.4,.2,.1,tailM,x,.8,-1.8,c)});
+ c.userData.tm=tailM.clone();box(1.7,.6,3.6,paint,0,.7,0,c);box(1.5,.55,1.9,glass,0,1.25,-.2,c);box(1.55,.1,1.7,paint,0,1.55,-.2,c);
+ c.userData.wh=[];[-.85,.85].forEach(x=>[-1.2,1.2].forEach(z=>{const wg=new T3.Group();wg.position.set(x,.38,z);c.add(wg);mesh(new T3.CylinderGeometry(.38,.38,.25,14),tyre,0,0,0,wg).rotation.z=Math.PI/2;mesh(new T3.CylinderGeometry(.2,.2,.27,8),silverW,0,0,0,wg).rotation.z=Math.PI/2;c.userData.wh.push(wg)}));[-.6,.6].forEach(x=>{box(.4,.2,.1,headM,x,.8,1.8,c);box(.4,.2,.1,c.userData.tm,x,.8,-1.8,c)});
+ c.rotation.order='YXZ';c.userData.wh.forEach(w=>{w.rotation.order='YXZ'});
  const big=i%7===6;if(big){box(1.9,1.7,5,paint,0,1.6,0,c);box(1.92,.6,4.4,glass,0,1.95,0,c)}
- sc.add(c);cars.push({big,m:c,axis,dir,fix:(i<6?0:lane())+4-dir*(axis?1:-1)*1.9,pos:rnd(-90,90),v:rnd(6,11)})}
+ sc.add(c);cars.push({big,m:c,axis,dir,fix:(i<6?0:lane())+4-dir*(axis?1:-1)*1.9,pos:rnd(-90,90),v:rnd(6,11),sp:0,acc:rnd(3.2,4.8),yaw:0,pitch:0,roll:0,stuck:0})}
 const trunk=mat(0x5a3d28),leaf=mat(0x3f6b34);
 const metal=new T3.MeshStandardMaterial({color:0x59604a,roughness:.5,metalness:.6}),white=new T3.MeshStandardMaterial({color:0xcfd4dc,roughness:.35,metalness:.7}),dark=new T3.MeshStandardMaterial({color:0x222428,roughness:.7});
 const mounts=new T3.Group();sc.add(mounts);
@@ -314,12 +322,41 @@ function city(dt){
   if(!p.base&&inBase(p.axis?p.fix:p.pos,p.axis?p.pos:p.fix)){if(p.axis)p.pos=p.pos<195?88:302;else p.pos=p.pos<0?-162:162}
   p.ph+=dt*p.v*(run?5.5:3.2);p.m.position.set(p.axis?p.fix:p.pos,0,p.axis?p.pos:p.fix);p.m.rotation.y=p.axis?(p.dir>0?0:Math.PI):p.dir*Math.PI/2;p.m.position.y=anim(p.m,p.ph,run?1:.42,dt,0,0);
   if(run){p.m.userData.l[2].rotation.x=p.m.userData.l[3].rotation.x=-2.5}});
- cars.forEach(c=>{if(c.gone>0){c.gone-=dt;if(c.gone<=0&&!c.temp){c.m.visible=true;if(c.park)c.m.position.set(c.park[0],0,c.park[1])}return}if(c.held||c.thr)return;c.m.visible=Math.hypot(c.m.position.x-P.x,c.m.position.z-P.z)<150;if(c.park)return;const x=c.axis?c.fix:c.pos,z=c.axis?c.pos:c.fix,ahead=(c.axis?P.z-z:P.x-x)*c.dir,side=Math.abs(c.axis?P.x-x:P.z-z);
-  if(inBase(x,z)){if(c.axis)c.pos=z<195?88:302;else c.pos=x<0?-162:162}
-  if(!(P.y<2&&side<2.5&&ahead>0&&ahead<6)){const np=c.pos+c.dir*c.v*dt,nxx=c.axis?c.fix:np,nzz=c.axis?np:c.fix;
-   if(near(nxx,nzz,c.big?2.4:1.8).length||inBase(nxx,nzz)){if(near(x,z,1.2).length)c.pos=(c.axis?P.z:P.x)+600;else c.dir*=-1}else c.pos=np}if(Math.hypot((c.axis?c.fix:c.pos)-P.x,(c.axis?c.pos:c.fix)-P.z)>150){c.fix=(Math.floor((c.axis?P.x:P.z)/24)+Math.floor(rnd(-3,4)))*24+4-c.dir*(c.axis?1:-1)*1.9;c.pos=(c.axis?P.z:P.x)-c.dir*rnd(50,120)}
-  {const x1=c.axis?c.fix:c.pos,z1=c.axis?c.pos:c.fix;if(inBase(x1,z1)){if(c.axis)c.pos=z1<195?88:302;else c.pos=x1<0?-162:162}}
-  c.m.position.set(c.axis?c.fix:c.pos,0,c.axis?c.pos:c.fix);c.m.rotation.set(0,c.axis?(c.dir>0?0:Math.PI):c.dir*Math.PI/2,0);if(c.m.userData.wh&&c.m.visible)c.m.userData.wh.forEach(w=>w.rotation.x+=c.v*dt*2.6)})}
+ {const a=lightState(0,T),b=lightState(1,T);[a,b].forEach((st,g)=>[0,1,2].forEach(c=>{tlM[g][c].emissiveIntensity=c===[2,1,0][st]?2.6:.05}))}
+ cars.forEach(c=>{if(c.gone>0){c.gone-=dt;if(c.gone<=0&&!c.temp){c.m.visible=true;if(c.park)c.m.position.set(c.park[0],0,c.park[1])}return}if(c.held||c.thr)return;c.m.visible=Math.hypot(c.m.position.x-P.x,c.m.position.z-P.z)<150;if(c.park)return;if(!c.init){c.init=1;c.sp=c.v}driveCar(c,dt)})}
+function driveCar(c,dt){
+ let x=c.axis?c.fix:c.pos,z=c.axis?c.pos:c.fix;
+ if(inBase(x,z)){if(c.axis)c.pos=z<195?88:302;else c.pos=x<0?-162:162;c.turn=null;x=c.axis?c.fix:c.pos;z=c.axis?c.pos:c.fix}
+ let yaw=null,px=null,pz=null;const sp0=c.sp,d=c.dir;
+ if(c.turn){const t=c.turn,vt=Math.min(c.v,6),dv=vt-c.sp;c.sp+=dv>0?Math.min(dv,c.acc*dt):Math.max(dv,-12*dt);c.brk=0;
+  t.u=Math.min(1,t.u+c.sp*dt/t.len);const u=t.u,a=(1-u)*(1-u),b=2*(1-u)*u,e=u*u;px=a*t.ex+b*t.kx+e*t.xx;pz=a*t.ez+b*t.kz+e*t.xz;yaw=Math.atan2(2*(1-u)*(t.kx-t.ex)+2*u*(t.xx-t.kx),2*(1-u)*(t.kz-t.ez)+2*u*(t.xz-t.kz));
+  if(t.u>=1){c.axis=t.na;c.dir=t.nd;c.fix=t.nf;c.pos=t.na?t.xz:t.xx;c.turn=null}}
+ else{let vt=c.v;
+  {const k=d>0?Math.ceil((c.pos+1.6)/24):Math.floor((c.pos-9.6)/24),stop=d>0?24*k-1.6:24*k+9.6,dist=(stop-c.pos)*d,st=lightState(c.axis,T),need=c.sp*c.sp/(2*Math.max(dist,.1));
+   if(dist<45&&(st===2||(st===1&&need<8))&&!(need>15&&dist<14)){vt=Math.min(vt,Math.sqrt(2*6*Math.max(0,dist-.7)));if(dist<1.3&&c.sp<.6)vt=0}}
+  let gap=1e9,vo=0;cars.forEach(o=>{if(o===c||o.park||o.turn||o.held||o.thr||o.gone>0)return;if(o.axis===c.axis&&o.dir===d&&Math.abs(o.fix-c.fix)<1.4){const g=(o.pos-c.pos)*d-4.6;if(g>-3&&g<gap){gap=g;vo=o.sp||0}}});
+  if(P.y<3){const al=(c.axis?P.z-z:P.x-x)*d,lat=Math.abs(c.axis?P.x-x:P.z-z);if(lat<2.6&&al>0){const g=al-3.2;if(g<gap){gap=g;vo=0}}}
+  if(gap<30)vt=Math.min(vt,Math.max(0,vo+(gap-2.5)*.9));
+  const dv=vt-c.sp;c.sp+=dv>0?Math.min(dv,c.acc*dt):Math.max(dv,-(gap<6?20:11)*dt);if(c.sp<0)c.sp=0;c.brk=dv<-.6||(c.sp<.4&&vt<.4)?1:0;
+  const np=c.pos+d*c.sp*dt,nx=c.axis?c.fix:np,nz=c.axis?np:c.fix,ent=d>0?24*Math.floor(np/24):24*Math.floor((c.pos-8)/24)+8,cross=d>0?(c.pos<ent&&np>=ent):(c.pos>ent&&np<=ent);
+  let turned=false;
+  if(cross&&c.sp>1&&Math.random()<.38&&Math.abs(c.pos)<340){const nd=Math.random()<.5?1:-1;let T0;
+   if(!c.axis){const xc=d>0?ent+4:ent-4,zc=c.fix-d*1.9,nf=xc-nd*1.9;T0={ex:xc-d*4,ez:c.fix,kx:nf,kz:c.fix,xx:nf,xz:zc+nd*4,na:1,nd,nf}}
+   else{const zc=d>0?ent+4:ent-4,xc=c.fix+d*1.9,nf=zc+nd*1.9;T0={ex:c.fix,ez:zc-d*4,kx:c.fix,kz:nf,xx:xc+nd*4,xz:nf,na:0,nd,nf}}
+   if(!inBase(T0.kx,T0.kz)&&!inBase(T0.xx,T0.xz)&&Math.abs(T0.xx)<380&&Math.abs(T0.xz)<380&&!near(T0.xx,T0.xz,2.4).length&&!near(T0.kx,T0.kz,2.4).length){
+    const bz=u=>{const a=(1-u)*(1-u),b=2*(1-u)*u,e=u*u;return[a*T0.ex+b*T0.kx+e*T0.xx,a*T0.ez+b*T0.kz+e*T0.xz]};let L=0,pq=bz(0);for(let i=1;i<=8;i++){const q=bz(i/8);L+=Math.hypot(q[0]-pq[0],q[1]-pq[1]);pq=q}
+    T0.len=Math.max(4,L);T0.u=0;c.turn=T0;turned=true;px=T0.ex;pz=T0.ez}}
+  if(!turned){if(near(nx,nz,c.big?2.4:1.8).length||inBase(nx,nz)){c.sp=0;c.stuck+=dt;if(near(x,z,1.2).length)c.pos=(c.axis?P.z:P.x)+600;else if(c.stuck>2){c.stuck=0;c.dir=-d;c.fix+=c.axis?3.8*d:-3.8*d}}else{c.pos=np;c.stuck=0}}}
+ if(Math.hypot((c.axis?c.fix:c.pos)-P.x,(c.axis?c.pos:c.fix)-P.z)>150&&!c.turn){c.fix=(Math.floor((c.axis?P.x:P.z)/24)+Math.floor(rnd(-3,4)))*24+4-c.dir*(c.axis?1:-1)*1.9;c.pos=(c.axis?P.z:P.x)-c.dir*rnd(50,120);c.sp=c.v;px=null;yaw=null}
+ {const x1=c.axis?c.fix:c.pos,z1=c.axis?c.pos:c.fix;if(!c.turn&&inBase(x1,z1)){if(c.axis)c.pos=z1<195?88:302;else c.pos=x1<0?-162:162;px=null}}
+ if(px===null){px=c.axis?c.fix:c.pos;pz=c.axis?c.pos:c.fix}
+ if(yaw===null)yaw=c.axis?(c.dir>0?0:Math.PI):c.dir*Math.PI/2;
+ c.m.position.set(px,0,pz);
+ let dy=yaw-c.yaw;while(dy>Math.PI)dy-=2*Math.PI;while(dy<-Math.PI)dy+=2*Math.PI;const yr=dt>0?dy/dt:0;c.yaw=yaw;
+ const ac=dt>0?(c.sp-sp0)/dt:0,k=Math.min(1,dt*7);c.pitch+=(clampN(-ac*.0035,-.04,.04)-c.pitch)*k;c.roll+=(clampN(yr*c.sp*.0035,-.06,.06)-c.roll)*k;
+ c.m.rotation.set(c.pitch,yaw,c.roll);
+ const tm=c.m.userData.tm;if(tm)tm.emissiveIntensity=c.brk?3:.7;
+ if(c.m.visible&&c.m.userData.wh)c.m.userData.wh.forEach(w=>{w.rotation.x+=c.sp*dt*2.6;if(w.position.z>0)w.rotation.y=clampN(yr*.2,-.5,.5)})}
 let baseGround,B=[],E=[],Sh=[],D=[],P,level=1,score=0,state='menu',shake=0,spawn=3,T=0,camYaw=0;
 const chunk=new T3.BoxGeometry(1,1,1),dustTex=tex(64,64,g=>{const r=g.createRadialGradient(32,32,2,32,32,31);r.addColorStop(0,'#cbb9a6cc');r.addColorStop(1,'#cbb9a600');g.fillStyle=r;g.fillRect(0,0,64,64)});
 const chunkMats=[0x9b8b80,0x777680,0xa96d55].map(c=>new T3.MeshStandardMaterial({color:c,roughness:.9}));
@@ -593,7 +630,7 @@ function effects(dt){
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
 document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
-const NEWS=['v27 : soleil et nuages, sol avec flaques qui reflètent le ciel, traces de pneus, ombre sous Rokh, poussière en courant','v26 : vitesse de course réduite','v25 : plus d’ailes sur Nova et Ultime, nouvelle 6e forme : Rokh Absolu, sans faille','v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+const NEWS=['v28 : circulation réaliste : feux tricolores, voitures qui accélèrent, freinent, se suivent, tournent aux carrefours, feux stop','v27 : soleil et nuages, sol avec flaques qui reflètent le ciel, traces de pneus, ombre sous Rokh, poussière en courant','v26 : vitesse de course réduite','v25 : plus d’ailes sur Nova et Ultime, nouvelle 6e forme : Rokh Absolu, sans faille','v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
