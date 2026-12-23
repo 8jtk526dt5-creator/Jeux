@@ -179,6 +179,11 @@ body.menu #stage{max-width:min(100%,calc(30vh*1.7778))}
     <div class="k" data-k="stand" id="standk">STAND</div>
   </div>
 </div>
+<script>/*coupe le son quand on quitte la page*/(function(){var L=[],A=window.AudioContext||window.webkitAudioContext;if(A){var P=function(){var c=new (Function.prototype.bind.apply(A,[null].concat([].slice.call(arguments))))();L.push(c);return c};P.prototype=A.prototype;try{window.AudioContext=P;window.webkitAudioContext=P}catch(e){}}
+function off(){L.forEach(function(c){try{c.suspend()}catch(e){}});[].forEach.call(document.querySelectorAll('audio,video'),function(m){try{m.pause()}catch(e){}})}
+function on(){L.forEach(function(c){try{c.resume()}catch(e){}})}
+addEventListener('pagehide',off);document.addEventListener('freeze',off);addEventListener('pageshow',function(e){if(e.persisted)on()});
+document.addEventListener('visibilitychange',function(){if(document.hidden)off();else on()});})();</script>
 <script>
 /* ===== 2 : noyau, couleurs, primitives de dessin pixel ===== */
 const W=384,H=216,GROUND=178;
