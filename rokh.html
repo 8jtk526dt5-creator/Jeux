@@ -50,7 +50,7 @@ canvas{position:fixed;inset:0}
 <div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 28</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 29</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const menu=document.getElementById('m'),$=i=>document.getElementById(i);
@@ -201,44 +201,68 @@ gUA=lat([[.056,-.4],[.062,-.32],[.076,-.22],[.086,-.11],[.08,0]]),
 gSleeve=lat([[.07,-.2],[.08,-.14],[.092,-.07],[.083,0]]),
 gFA=lat([[.038,-.4],[.043,-.34],[.056,-.22],[.066,-.1],[.06,0]]),
 gTor=lat([[.2,0],[.212,.09],[.232,.2],[.268,.32],[.29,.42],[.285,.5],[.24,.6],[.14,.66],[.07,.69]]);
-function bake(parts){const pos=[],nor=[],col=[],idx=[],c=new T3.Color();let off=0;
+const gRing=new T3.TorusGeometry(.5,.08,6,14),gSkirtG=lat([[.2,0],[.25,-.1],[.31,-.26],[.36,-.4],[.37,-.44]]);
+const gLat=()=>gSkirtG;
+function bake(parts,ao){const pos=[],nor=[],col=[],idx=[],c=new T3.Color();let off=0;
  for(const p of parts){const g=p[0],a=g.attributes.position,n=g.attributes.normal,sx=p[2]||1,sy=p[3]||1,sz=p[4]||1,rx=p[8]||0,ry=p[9]||0,rz=p[10]||0,
   cx=Math.cos(rx),sX=Math.sin(rx),cy=Math.cos(ry),sY=Math.sin(ry),cz=Math.cos(rz),sZ=Math.sin(rz);
   const rot=(x,y,z)=>{let t=x*cz-y*sZ;y=x*sZ+y*cz;x=t;t=x*cy+z*sY;z=-x*sY+z*cy;x=t;t=y*cx-z*sX;z=y*sX+z*cx;y=t;return[x,y,z]};
   c.set(p[1]);
   for(let i=0;i<a.count;i++){const v=rot(a.getX(i)*sx,a.getY(i)*sy,a.getZ(i)*sz);pos.push(v[0]+(p[5]||0),v[1]+(p[6]||0),v[2]+(p[7]||0));
-   const w=rot(n.getX(i)/sx,n.getY(i)/sy,n.getZ(i)/sz),l=Math.hypot(w[0],w[1],w[2])||1;nor.push(w[0]/l,w[1]/l,w[2]/l);col.push(c.r,c.g,c.b)}
+   const w=rot(n.getX(i)/sx,n.getY(i)/sy,n.getZ(i)/sz),l=Math.hypot(w[0],w[1],w[2])||1;nor.push(w[0]/l,w[1]/l,w[2]/l);const k=ao?.74+.26*(w[1]/l*.5+.5):1;col.push(c.r*k,c.g*k,c.b*k)}
   if(g.index)for(let i=0;i<g.index.count;i++)idx.push(g.index.getX(i)+off);else for(let i=0;i<a.count;i++)idx.push(i+off);off+=a.count}
  const G=new T3.BufferGeometry();G.setAttribute('position',new T3.Float32BufferAttribute(pos,3));G.setAttribute('normal',new T3.Float32BufferAttribute(nor,3));G.setAttribute('color',new T3.Float32BufferAttribute(col,3));G.setIndex(idx);return G}
 const bakeC={};function cached(k,f){return bakeC[k]||(bakeC[k]=f())}
 const skinsH=[0xd9a684,0xf1c9a5,0x8d5a3c,0xb98462,0x5c3b28],hairsH=[0x2a1b12,0x15110e,0x8a5a2b,0xc9b38a,0x555555,0x5b2a1a],jeansH=[0x2c3e5c,0x3a3a3f,0x6b5a45,0x1f2a44],shoesH=[0x1a1a1c,0x3b2a20,0xe8e8e8,0x2c3e5c];
 const mat=c=>new T3.MeshStandardMaterial({color:c,roughness:.75});
 const skinsA=skinsH.map(mat),hairsA=hairsH.map(mat),jeansA=jeansH.map(mat),skin=mat(0xd9a684),jean=mat(0x2c3e5c),coat=mat(0x2f7f8f),hair=mat(0x2a1b12);
-function person(shirt,o){o=o||{};const mil=!!o.mil,sh=shirt.color.getHex(),si=(Math.random()*5)|0,sk=skinsH[si],hi=(Math.random()*6)|0,hr=hairsH[hi],ji=(Math.random()*4)|0,pn=mil?0x4a5236:jeansH[ji],
- shoe=mil?0x16130f:shoesH[(Math.random()*4)|0],hs=mil?3:(Math.random()*4)|0,ls=mil||Math.random()<.45,tone=new T3.Color(sk).multiplyScalar(.82).getHex(),
+function person(shirt,o){o=o||{};const mil=!!o.mil,sh=shirt.color.getHex(),R=n=>(Math.random()*n)|0,si=R(5),sk=skinsH[si],f=!mil&&Math.random()<.5,
+ hs=mil?9:f?[1,1,5,6,3,1,4][R(7)]:[0,0,2,3,4,0,2,7][R(8)],hr=hairsH[R(6)],hi=hr,pn=mil?0x4a5236:jeansH[R(4)],
+ shoe=mil?0x16130f:shoesH[R(4)],cs=mil?0:(f&&Math.random()<.35?2:Math.random()<.2?1:Math.random()<.3?3:0),
+ jc=[0x2b2b30,0x4a3b2c,0x3c4a3a,0x7a2e2e,0x2f4466][R(5)],top=cs===3?jc:sh,ls=mil||cs===3||(cs===0&&Math.random()<.45),
+ dc=[0x7a2e4a,0x2f5f7a,0x3c3c46,0x8a6a2a,0x4a6a3a][R(5)],ii=R(4),iris=[0x3a2a1a,0x2f5f7a,0x3f6b3a,0x5a4a3a][ii],
+ gl=!mil&&Math.random()<.3,beard=!mil&&!f&&Math.random()<.28,bp=!mil&&Math.random()<.28,bpc=[0x2f4466,0x7a2e2e,0x2b2b30,0x4a5a3a][R(4)],cc=[0x2f4466,0x7a2e2e,0xdedede,0x2b2b30,0x4a6a3a][R(5)],
+ mx=(a,b,t)=>new T3.Color(a).lerp(new T3.Color(b),t).getHex(),
+ tone=mx(sk,0x000000,.18),lip=mx(sk,f?0xb04a55:0x8a4444,f?.6:.4),lip2=mx(lip,0xffffff,.08),
+ lc=(cs===2)?sk:pn,vk=[sh,top,pn,sk,mil?1:0,f?1:0,cs,ls?1:0,dc].join('_'),
  g=new T3.Group();g.rotation.order='YXZ';
+ const v=new T3.Group(),bw=(mil?1.04:.93+Math.random()*.16)*(f?.95:1),bh=(mil?1.03:.94+Math.random()*.13)*(f?.95:1);v.scale.set(bw,bh,bw);g.add(v);
  const vm=(geo)=>{const m=new T3.Mesh(geo,vcMat);m.castShadow=m.receiveShadow=true;return m};
- // tronc, bassin, cou, ceinture, gilet
- const body=cached('b'+sh+'_'+pn+'_'+sk+mil,()=>{const P=[[gTor,sh,1.12,1,.64,0,1.02,0],[gS,pn,.245,.17,.185,0,.96,0],[gCy,sk,.062,.12,.062,0,1.74,0],[gCy,mil?0x22221c:0x2a1d14,.225,.03,.138,0,1.03,0],[gBx,0x9a8a60,.04,.03,.01,0,1.03,.14],
-  [gSH,sh,.33,.06,.2,0,1.69,-.01]];
-  if(mil){P.push([gSH,0x3b4230,.31,.27,.19,0,1.4,.02],[gBx,0x2c3223,.09,.11,.05,-.13,1.12,.15],[gBx,0x2c3223,.09,.11,.05,0,1.12,.155],[gBx,0x2c3223,.09,.11,.05,.13,1.12,.15],[gBx,0x2c3223,.38,.05,.24,0,1.67,0])}
-  else{P.push([gBx,sh,.1,.03,.02,0,1.72,.075,.5,0,0]);}
-  return bake(P)});
- g.add(vm(body));
- // tête : crâne, mâchoire, nez, yeux, sourcils, bouche, oreilles, cheveux ou casque
- const head=cached('h'+sk+'_'+hr+'_'+hs,()=>{const E=0xf4f1ea,P=[[gSH,sk,.2,.235,.215,0,.02,0],[gSH,sk,.165,.14,.17,0,-.1,.035],[gSH,sk,.07,.05,.06,0,-.2,.12],[gS,sk,.03,.05,.04,0,-.035,.21,.3,0,0],
-  [gS,E,.037,.026,.02,-.072,.045,.183],[gS,E,.037,.026,.02,.072,.045,.183],[gS,0x1c1410,.019,.019,.012,-.072,.045,.2],[gS,0x1c1410,.019,.019,.012,.072,.045,.2],
-  [gBx,mil?sk:hr,.06,.011,.014,-.075,.098,.19],[gBx,mil?sk:hr,.06,.011,.014,.075,.098,.19],[gBx,0x8a4444,.05,.009,.01,0,-.098,.195],[gS,sk,.022,.045,.03,-.2,0,0],[gS,sk,.022,.045,.03,.2,0,0]];
-  if(mil){P.push([gSH,0x4a5236,.232,.2,.245,0,.1,-.01],[gBx,0x3b4230,.22,.018,.12,0,.04,.17])}
+ // tronc, bassin, cou, ceinture, gilet, vêtements
+ const body=cached('b'+vk,()=>{const sw=f?.3:.33,P=[[gTor,top,f?1.02:1.12,1,f?.6:.64,0,1.02,0],[gS,cs===2?dc:pn,f?.27:.245,.17,.19,0,.96,0],[gCy,sk,.056,.12,.056,0,1.74,0],[gSH,sk,.07,.03,.06,0,1.79,.01],[gCy,mil?0x22221c:0x2a1d14,.225,.03,.138,0,1.03,0],[gBx,0x9a8a60,.04,.03,.01,0,1.03,.14],
+  [gSH,top,sw,.06,.2,0,1.69,-.01]];
+  if(f){P.push([gS,top,.06,.075,.06,-.085,1.42,.13],[gS,top,.06,.075,.06,.085,1.42,.13])}
+  if(mil){P.push([gSH,0x3b4230,.31,.27,.19,0,1.4,.02],[gBx,0x2c3223,.09,.11,.05,-.13,1.12,.15],[gBx,0x2c3223,.09,.11,.05,0,1.12,.155],[gBx,0x2c3223,.09,.11,.05,.13,1.12,.15],[gBx,0x2c3223,.38,.05,.24,0,1.67,0],
+   [gBx,0x3b4230,.27,.36,.15,0,1.38,-.2],[gCy,0x5a5a48,.07,.14,.07,0,1.64,-.2,0,0,1.5708],[gBx,0x23251c,.04,.06,.02,-.09,1.58,.16],[gBx,0x23251c,.04,.06,.02,.09,1.58,.16])}
+  else{P.push([gBx,top,.1,.03,.02,0,1.72,.075,.5,0,0]);
+   if(cs===3)P.push([gBx,sh,.07,.5,.012,0,1.34,.135],[gBx,0x888890,.008,.5,.01,.028,1.34,.14],[gSH,top,.2,.05,.16,0,1.76,-.03]);
+   if(cs===2)P.push([gLat('skirt'),dc,f?1.02:1.1,1,.8,0,1.0,0]);
+   if(bp)P.push([gBx,bpc,.25,.34,.15,0,1.38,-.2],[gBx,mx(bpc,0x000000,.25),.2,.14,.04,0,1.28,-.29])}
+  return bake(P,1)});
+ v.add(vm(body));
+ // tête : crâne, mâchoire, nez, yeux, sourcils, lèvres, oreilles, cheveux, accessoires
+ const head=cached('h'+sk+'_'+hr+'_'+hs+'_'+(f?1:0)+'_'+ii+'_'+(gl?1:0)+(beard?1:0)+'_'+cc,()=>{const E=0xf4f1ea,br=mil?mx(sk,0x000000,.3):mx(hr,0x000000,.15),P=[[gSH,sk,.2,.235,.215,0,.02,0],[gSH,sk,f?.155:.165,.14,.17,0,-.1,.035],[gSH,sk,.07,.05,.06,0,-.2,.12],[gS,sk,f?.027:.032,.05,.04,0,-.035,.21,.3,0,0],[gBx,sk,.014,.06,.02,0,.025,.202],
+  [gS,E,.037,.026,.02,-.072,.045,.183],[gS,E,.037,.026,.02,.072,.045,.183],[gS,iris,.02,.02,.012,-.072,.045,.2],[gS,iris,.02,.02,.012,.072,.045,.2],[gS,0x0c0806,.009,.009,.012,-.072,.045,.206],[gS,0x0c0806,.009,.009,.012,.072,.045,.206],
+  [gS,tone,.04,.011,.024,-.072,.064,.186],[gS,tone,.04,.011,.024,.072,.064,.186],
+  [gBx,br,.06,f?.008:.012,.014,-.075,.098,.19],[gBx,br,.06,f?.008:.012,.014,.075,.098,.19],[gBx,lip,.048,.007,.01,0,-.092,.197],[gBx,lip2,.042,.009,.01,0,-.104,.196],[gS,sk,.022,.045,.03,-.2,0,0],[gS,sk,.022,.045,.03,.2,0,0]];
+  if(mil){P.push([gSH,0x4a5236,.232,.2,.245,0,.1,-.01],[gBx,0x3b4230,.22,.018,.12,0,.04,.17],[gBx,0x23251c,.19,.02,.01,0,.12,.215])}
   else if(hs===0)P.push([gSH,hr,.207,.2,.222,0,.08,-.04]);
-  else if(hs===1)P.push([gSH,hr,.208,.215,.222,0,.075,-.045],[gBx,hr,.2,.3,.07,0,-.1,-.17]);
+  else if(hs===1)P.push([gSH,hr,.208,.215,.222,0,.075,-.045],[gBx,hr,.2,.3,.07,0,-.1,-.17],[gBx,hr,.04,.2,.12,-.19,-.02,.02],[gBx,hr,.04,.2,.12,.19,-.02,.02]);
   else if(hs===2)P.push([gSH,hr,.2,.12,.21,0,.1,-.05]);
-  else P.push([gSH,hr,.212,.18,.228,0,.09,-.03],[gS,hr,.06,.06,.06,-.14,.2,.02],[gS,hr,.06,.06,.06,.14,.2,.02],[gS,hr,.07,.07,.07,0,.25,-.02]);
-  return bake(P)});
- const hd=vm(head);hd.position.set(0,1.9,0);g.add(hd);
- const limb=(x,y,upG,loG,upKey,loKey,isLeg,side)=>{const p=joint(x,y,0,g);p.add(vm(upG));const k=joint(0,isLeg?-.47:-.4,0,p);k.add(vm(loG));p.userData.k=k;return p};
- const leg=q=>limb(q*.14,.94,cached('th'+pn,()=>bake([[gThigh,pn],[gS,pn,.072,.072,.072,0,-.47,0]])),cached('sh'+pn+shoe,()=>bake([[gShin,pn],[gS,shoe,.07,.05,.15,0,-.43,.06],[gBx,mil?0x0c0b09:0x2a2a2c,.07,.02,.165,0,-.468,.06]])),0,0,1,q);
- const arm=q=>limb(q*.4,1.6,cached('ua'+sh+tone+ls,()=>bake([[gS,sh,.092,.092,.092,0,0,0],[gUA,ls?sh:sk],[gSleeve,sh,1,1,1,0,0,0],[gS,ls?sh:sk,.058,.058,.058,0,-.4,0]])),cached('fa'+sh+sk+ls,()=>bake([[gFA,ls?sh:sk],[gS,sk,.045,.078,.036,0,-.46,.01],[gS,sk,.016,.04,.016,q*-.034,-.42,.035,.3,0,0],[gBx,ls?(mil?0x1a1a1a:sh):sk,.065,.022,.065,0,-.38,0]])),0,0,0,q);
+  else if(hs===3)P.push([gSH,hr,.212,.18,.228,0,.09,-.03],[gS,hr,.06,.06,.06,-.14,.2,.02],[gS,hr,.06,.06,.06,.14,.2,.02],[gS,hr,.07,.07,.07,0,.25,-.02]);
+  else if(hs===4)P.push([gSH,hr,.2,.1,.21,0,.06,-.05],[gSH,cc,.216,.13,.232,0,.11,-.02],[gBx,cc,.2,.016,.13,0,.06,.19]);
+  else if(hs===5)P.push([gSH,hr,.207,.2,.222,0,.08,-.04],[gS,hr,.055,.055,.055,0,.1,-.22],[gCy,hr,.04,.2,.04,0,-.06,-.25]);
+  else if(hs===6)P.push([gSH,hr,.207,.2,.222,0,.08,-.04],[gS,hr,.09,.09,.09,0,.24,-.08]);
+  else P.push([gSH,hr,.205,.11,.215,0,.1,-.05]);
+  if(beard)P.push([gSH,hr,.158,.085,.13,0,-.13,.06],[gBx,hr,.05,.012,.012,0,-.07,.2]);
+  if(gl)P.push([gRing,0x1c1c20,.05,.05,.05,-.072,.045,.208],[gRing,0x1c1c20,.05,.05,.05,.072,.045,.208],[gBx,0x1c1c20,.03,.007,.008,0,.05,.21],[gBx,0x1c1c20,.008,.008,.2,-.2,.05,.1],[gBx,0x1c1c20,.008,.008,.2,.2,.05,.1]);
+  return bake(P,1)});
+ const hd=vm(head);hd.position.set(0,1.9,0);v.add(hd);
+ const limb=(x,y,upG,loG,isLeg)=>{const p=joint(x,y,0,v);p.add(vm(upG));const k=joint(0,isLeg?-.47:-.4,0,p);k.add(vm(loG));p.userData.k=k;return p};
+ const leg=q=>limb(q*.14,.94,cached('th'+lc+pn+cs,()=>bake(cs===1?[[gThigh,pn,1.1,.58,1.1],[gThigh,sk,.92,.5,.92,0,-.235,0],[gS,sk,.072,.072,.072,0,-.47,0]]:[[gThigh,lc],[gS,lc,.072,.072,.072,0,-.47,0]],1)),
+  cached('sh'+lc+shoe+mil+cs,()=>bake([[gShin,cs===1?sk:lc],[gS,shoe,.07,.05,.15,0,-.43,.06],[gBx,mil?0x0c0b09:0x2a2a2c,.07,.02,.165,0,-.468,.06],...(mil?[[gS,0x2c3223,.075,.06,.06,0,-.02,.05],[gBx,0x16130f,.072,.07,.07,0,-.37,0]]:[])],1)),1);
+ const hc=mil?0x1a1a1a:sk,arm=q=>limb(q*.4*(f?.93:1),1.6,cached('ua'+top+tone+ls+f,()=>bake([[gS,top,.092,.092,.092,0,0,0],[gUA,ls?top:sk],[gSleeve,top,1,1,1,0,0,0],[gS,ls?top:sk,.058,.058,.058,0,-.4,0]],1)),
+  cached('fa'+top+sk+ls+mil,()=>bake([[gFA,ls?top:sk],[gS,hc,.045,.078,.036,0,-.46,.01],[gBx,hc,.011,.04,.016,-.02,-.52,.012],[gBx,hc,.011,.046,.016,-.006,-.525,.012],[gBx,hc,.011,.044,.016,.008,-.52,.012],[gBx,hc,.011,.036,.016,.022,-.51,.012],[gS,hc,.016,.04,.016,q*-.034,-.42,.035,.3,0,0],[gBx,ls?(mil?0x1a1a1a:top):sk,.065,.022,.065,0,-.38,0]],1)),0);
  g.userData.l=[leg(-1),leg(1),arm(-1),arm(1)];sc.add(g);return g}
 const box=(w,h,d,m,x,y,z,p)=>mesh(new T3.BoxGeometry(w,h,d),m,x,y,z,p);
 function swing(g,s){const l=g.userData.l;l[0].rotation.x=s;l[1].rotation.x=-s;l[2].rotation.x=-s;l[3].rotation.x=s;l.forEach((p,i)=>p.userData.k.rotation.x=i<2?Math.max(0,i?-s:s)*1.2:-.25-Math.abs(s)*.4)}
@@ -630,7 +654,7 @@ function effects(dt){
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
 document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
-const NEWS=['v28 : circulation réaliste : feux tricolores, voitures qui accélèrent, freinent, se suivent, tournent aux carrefours, feux stop','v27 : soleil et nuages, sol avec flaques qui reflètent le ciel, traces de pneus, ombre sous Rokh, poussière en courant','v26 : vitesse de course réduite','v25 : plus d’ailes sur Nova et Ultime, nouvelle 6e forme : Rokh Absolu, sans faille','v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+const NEWS=['v29 : humains plus réalistes : hommes et femmes, tailles et corpulences variées, robes, shorts, vestes, lunettes, barbes, casquettes, sacs à dos, doigts, visages détaillés, ombrage naturel','v28 : circulation réaliste : feux tricolores, voitures qui accélèrent, freinent, se suivent, tournent aux carrefours, feux stop','v27 : soleil et nuages, sol avec flaques qui reflètent le ciel, traces de pneus, ombre sous Rokh, poussière en courant','v26 : vitesse de course réduite','v25 : plus d’ailes sur Nova et Ultime, nouvelle 6e forme : Rokh Absolu, sans faille','v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
