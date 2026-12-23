@@ -569,9 +569,10 @@ function musStep(tr,st,t){
  }
 }
 function musTick(){
+ if(AC&&AC.state!=='running'&&AC.state!=='closed'){try{AC.resume();}catch(e){}}
  if(!AC||!MU.gain||!MU.tr||AC.state!=='running')return;
- var T=TRK[MU.tr],sd=60/T.bpm/4,lim=AC.currentTime+.2;
- if(MU.next<AC.currentTime-.5)MU.next=AC.currentTime+.05;
+ var T=TRK[MU.tr],sd=60/T.bpm/4,lim=AC.currentTime+.9;
+ if(MU.next<AC.currentTime-.3)MU.next=AC.currentTime+.05;
  while(MU.next<lim){musStep(MU.tr,MU.step,MU.next);MU.next+=sd;MU.step=(MU.step+1)%64;}
  var tg=S.paused?.12:(S.dark>.3?.5:1)*.55;
  MU.gain.gain.value+= (tg-MU.gain.gain.value)*.2;

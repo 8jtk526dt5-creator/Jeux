@@ -916,18 +916,20 @@ const sfx={
 };
 /* musique : basse + arpège, tempo rapide, change avec la manche */
 const SCALES=[[0,3,5,7,10],[0,2,3,7,8],[0,3,5,6,10]];
-let musT=0,musStep=0;
+let musNext=0,musStep=0;
 function musicTick(dt,round,intense){
-  if(!SND.ctx||!SND.on||G.mode==='menu')return;
-  musT-=dt;
-  if(musT>0)return;
-  musT=intense?.14:.19;
-  const sc=SCALES[round%3],root=[110,98,92][round%3],n=musStep++;
-  const bassNote=sc[(n>>1)%sc.length]+((n%8<4)?0:-12);
-  if(n%2===0)tone(root*Math.pow(2,bassNote/12),root*Math.pow(2,bassNote/12)*.98,.16,'sawtooth',.09);
-  if(n%4===2||intense)tone(root*4*Math.pow(2,sc[(n*3)%sc.length]/12),root*4*Math.pow(2,sc[(n*3)%sc.length]/12),.07,'square',.04);
-  if(n%4===0)noise(.06,.18,100,400);
-  if(n%4===2)noise(.04,.1,3000,6000);
+  if(!SND.ctx||!SND.on||G.mode==='menu'){if(SND.ctx)musNext=0;return}
+  const c=SND.ctx;if(c.state!=='running'){try{c.resume()}catch(e){}return}
+  const now=c.currentTime;if(musNext<now-.3||musNext===0)musNext=now+.05;
+  while(musNext<now+.7){
+    const d=musNext-now,sc=SCALES[round%3],root=[110,98,92][round%3],n=musStep++;
+    const bassNote=sc[(n>>1)%sc.length]+((n%8<4)?0:-12);
+    if(n%2===0)tone(root*Math.pow(2,bassNote/12),root*Math.pow(2,bassNote/12)*.98,.16,'sawtooth',.09,d);
+    if(n%4===2||intense)tone(root*4*Math.pow(2,sc[(n*3)%sc.length]/12),root*4*Math.pow(2,sc[(n*3)%sc.length]/12),.07,'square',.04,d);
+    if(n%4===0)noise(.06,.18,100,400,d);
+    if(n%4===2)noise(.04,.1,3000,6000,d);
+    musNext+=intense?.14:.19;
+  }
 }
 /* ===== 5 : logique de combat ===== */
 const inp={left:false,right:false,jump:false,hit:false,rush:false,spec:false,guard:false,duck:false,dash:false,ult:false,stand:false};
@@ -2361,7 +2363,7 @@ let _lt=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-_lt<4
 document.addEventListener('touchstart',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 document.addEventListener('touchmove',e=>{if(!e.target.closest('#grid,#select,#lobby'))e.preventDefault()},{passive:false});
 addEventListener('blur',()=>{inp.left=inp.right=inp.guard=inp.duck=false});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){inp.left=inp.right=inp.guard=inp.duck=false}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){inp.left=inp.right=inp.guard=inp.duck=false}else if(SND.ctx&&SND.ctx.state!=='running'){try{SND.ctx.resume()}catch(e){}}});
 
 /* ---------- sélection du combattant ---------- */
 function drawIcon(c,d){

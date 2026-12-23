@@ -312,7 +312,7 @@ function initAudio(){
     engG=AC.createGain();engG.gain.value=0;engOsc.connect(engF);engF.connect(engG);engG.connect(sfxG);engOsc.start();
     sirOsc=AC.createOscillator();sirOsc.type='square';sirG=AC.createGain();sirG.gain.value=0;sirOsc.connect(sirG);sirG.connect(sfxG);sirOsc.start();
     nextT=AC.currentTime+.1;
-    setInterval(musicTick,80);
+    setInterval(musicTick,50);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AC&&AC.state!=='running')try{AC.resume()}catch(e){}});
   }catch(e){AC=null}
 }
 function note(t,f,dur,type,vol,cut,dest){
@@ -333,7 +333,9 @@ function kick(t){
 function musicTick(){
   if(!AC)return;
   if(muted||state!=='play'){nextT=AC.currentTime+.1;return}
-  while(nextT<AC.currentTime+.3){
+  if(AC.state!=='running'){try{AC.resume()}catch(e){}return}
+  if(nextT<AC.currentTime-.3)nextT=AC.currentTime+.05;
+  while(nextT<AC.currentTime+1.0){
     const s=stepI&63,bar=(s>>4)&3,st=s&15,root=ROOTS[bar],t=nextT;
     if(st%4===0)kick(t);
     if(st===4||st===12)noiseHit(t,.16,.22,'highpass',1800,musicG);
