@@ -8,7 +8,8 @@ function pause(){L.forEach(function(c){try{c.suspend()}catch(e){}});media(functi
 function play(){if(Z)return;L.forEach(function(c){try{c.resume()}catch(e){}})}
 addEventListener('pagehide',kill);addEventListener('unload',kill);document.addEventListener('freeze',kill);
 addEventListener('pageshow',function(e){if(e.persisted||Z){Z=1;location.reload()}});
-document.addEventListener('visibilitychange',function(){if(document.hidden)pause();else play()});})();</script>
+document.addEventListener('visibilitychange',function(){if(document.hidden)pause();else if(Z)location.reload();else play()});
+try{var BC=new BroadcastChannel('mesjeux');BC.onmessage=function(e){if(e.data==='hub'&&document.hidden)kill()}}catch(e){}})();</script>
 <title>Duel Maudit</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">

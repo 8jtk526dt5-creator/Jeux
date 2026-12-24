@@ -45,6 +45,8 @@
     a.querySelector(".desc").textContent = j.desc;
     grid.appendChild(a);
   });
+  // coupe le son d'un jeu reste ouvert dans un autre onglet/fenetre
+  try{var BC=new BroadcastChannel('mesjeux');function ping(){BC.postMessage('hub')}ping();addEventListener('pageshow',ping);document.addEventListener('visibilitychange',function(){if(!document.hidden)ping()})}catch(e){}
 </script>
 </body>
 </html>
