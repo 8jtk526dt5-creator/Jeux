@@ -315,7 +315,7 @@ function initAudio(){
   try{
     AC=new(window.AudioContext||window.webkitAudioContext)();
     master=AC.createGain();master.gain.value=muted?0:1;master.connect(AC.destination);
-    musicG=AC.createGain();musicG.gain.value=.55;musicG.connect(master);
+    musicG=AC.createGain();musicG.gain.value=0;musicG.connect(master);
     sfxG=AC.createGain();sfxG.gain.value=.9;sfxG.connect(master);
     const len=AC.sampleRate;noiseBuf=AC.createBuffer(1,len,AC.sampleRate);
     const d=noiseBuf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
@@ -342,6 +342,7 @@ function kick(t){
   gn.gain.setValueAtTime(.8,t);gn.gain.exponentialRampToValueAtTime(.0001,t+.25);o.connect(gn);gn.connect(musicG);o.start(t);o.stop(t+.3);
 }
 function musicTick(){
+  return; /* musique supprimee */
   if(!AC)return;
   if(muted||state!=='play'){nextT=AC.currentTime+.1;return}
   if(AC.state!=='running'){try{AC.resume()}catch(e){}return}
