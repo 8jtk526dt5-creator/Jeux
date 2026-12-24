@@ -22,9 +22,19 @@ button{border:0;border-radius:12px;background:#3a3658;color:#fff;padding:10px 14
 .carte{flex:1 0 46%;background:#2a2744;border-radius:12px;padding:8px;font-size:13px;min-height:74px;border:2px solid transparent}
 .carte b{font-size:15px}
 .carte.bloque{border-color:#ff6b6b}
-#maison{flex:1;min-height:0;position:relative;border-radius:14px;overflow:hidden;
-  background:linear-gradient(#7ec8ff 0 7%,#f3d9b1 7% 37%,#cfe3c0 37% 67%,#e6c4cf 67% 90%,#5a4a42 90%)}
-.piece{position:absolute;z-index:1;left:6px;font-size:11px;color:#0007;font-weight:600}
+#maison{flex:1;min-height:0;position:relative;border-radius:14px;overflow:hidden}
+#defile{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#scene{position:relative;height:250%;min-height:1200px;
+  background:linear-gradient(#141238 0,#3b3a78 7%,#f3d9b1 7% 37%,#cfe3c0 37% 67%,#e6c4cf 67% 90%,#5a4a42 90%)}
+.papier{position:absolute;left:0;right:0}
+.toit{position:absolute;left:0;right:0;top:2.2%;height:4.8%;background:repeating-linear-gradient(#c8404f 0 8px,#a8303f 8px 10px);
+  clip-path:polygon(50% 0,100% 100%,0 100%)}
+.cheminee{position:absolute;left:74%;top:2.4%;width:26px;height:3.4%;background:repeating-linear-gradient(#9a5540 0 7px,#d9b8a0 7px 9px)}
+.mur{position:absolute;top:7%;bottom:0;width:8px;background:repeating-linear-gradient(#9a5540 0 11px,#d9b8a0 11px 13px);z-index:1}
+.cloison{position:absolute;left:50%;width:7px;margin-left:-3px;background:#8a5a3b66}
+.escalier{position:absolute;width:74px;height:9%;opacity:.35;
+  background:#8a5a3b;clip-path:polygon(0 100%,0 83%,17% 83%,17% 66%,33% 66%,33% 50%,50% 50%,50% 33%,67% 33%,67% 16%,83% 16%,83% 0,100% 0,100% 100%)}
+.piece{position:absolute;z-index:2;left:14px;font-size:13px;color:#0007;font-weight:600}
 .voie{position:absolute;top:8%;bottom:6%;width:2px;background:#0003}
 .tete{position:absolute;transform:translate(-50%,50%);font-size:34px;transition:bottom .8s cubic-bezier(.3,1.4,.6,1);z-index:2}
 .obst{position:absolute;transform:translate(-50%,-30%);font-size:24px;z-index:3}
@@ -39,7 +49,7 @@ button{border:0;border-radius:12px;background:#3a3658;color:#fff;padding:10px 14
 .choix{display:flex;flex-wrap:wrap;gap:8px}.choix button{flex:1 0 30%;text-align:center!important}
 #piste{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden}
 #piste>div{position:relative;width:100%;height:100%}
-.nom{position:absolute;bottom:1%;transform:translateX(-50%);font-size:11px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff}
+.nom{position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:11px;line-height:1.4;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;background:#241c3acc;border-radius:6px;padding:0 5px}
 #liste{display:flex;flex-direction:column;gap:8px}
 .ligne-j{display:flex;gap:8px}.ligne-j input{flex:1;min-width:0}
 #feuille>*{flex-shrink:0}
@@ -71,7 +81,7 @@ small{color:#bbb6d9}
 @keyframes monte{from{transform:translateY(100%)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.effet,.confetti{display:none}}
 .deco{position:absolute;transform:translate(-50%,-50%);font-size:24px;line-height:1;pointer-events:none;opacity:.85}
-.poutre{position:absolute;left:0;right:0;height:5px;background:#8a5a3b;opacity:.55}
+.poutre{position:absolute;left:0;right:0;height:10px;margin-top:-5px;background:#8a5a3b}
 .nuage{animation:derive 7s ease-in-out infinite alternate}
 .lueur{animation:lueur 1.6s ease-in-out infinite}
 @keyframes derive{to{margin-left:40px}}
@@ -223,18 +233,29 @@ async function demarrerFirebase(){
 // ─── Écran ───
 // [dessin, gauche %, haut %, taille px, classe]
 const DECOR = [
-  // toit
-  ["☁️",12,3.5,22,"nuage"],["🐦",66,3,16,"nuage"],["🌙",91,3.5,22],
+  // ciel et toit
+  ["🌙",88,1.6,34],["⭐",28,1.2,14,"lueur"],["⭐",30,2.6,10],["⭐",64,1,12,"lueur"],["☁️",14,3.4,34,"nuage"],["🐦",32,1.2,18],
   // grenier
-  ["🕸️",95,11,28],["🧳",12,33,30],["🕰️",50,17,28],["🎻",88,30,26],["📦",50,34,22],["🕯️",20,15,20,"lueur"],
-  // étage
-  ["🪟",50,44,32],["🛏️",13,62,38],["🧸",33,64,20],["🛁",86,62,34],["🪞",90,46,26],["🖼️",13,46,24],
-  // salon
-  ["🎄",87,82,42],["🎁",75,87,20],["🛋️",15,85,40],["🪴",49,85,28],["🖼️",50,73,24],["💡",30,70,20,"lueur"],
+  ["🕸️",92,9.5,40],["🕯️",18,13,26,"lueur"],["🕰️",63,15,40],["🪞",12,19,38],["🦉",88,20,30],["📚",38,22,28],
+  ["🪑",65,26,34],["🎻",90,29,38],["🧳",14,34,42],["📦",36,35,34],["📦",62,34.5,28],["🕸️",10,9.5,30],
+  // étage : chambre et salle de bain
+  ["🖼️",15,42,34],["🪟",38,43,44],["🪟",72,43,44],["🧸",12,54,30],["🛏️",22,63.5,58],["💡",38,49,28,"lueur"],
+  ["🪞",88,50,34],["🚿",68,48,36],["🧴",91,58,24],["🛁",76,63.5,52],["🚽",60,64,30],
+  // salon et cuisine
+  ["🖼️",14,71,34],["🪟",37,73,44],["💡",22,69,30,"lueur"],["🛋️",18,87,60],["🪴",40,87,38],["📺",12,79,36],
+  ["🍳",66,73,28],["🕰️",88,71,30],["🎄",87,83,64],["🎁",72,88,28],["🍽️",61,86,34],
   // cave
-  ["🛢️",12,95,24],["🍷",42,95.5,18],["🕯️",50,95,20,"lueur"],["🐭",61,96,18],["🧰",89,95,24],
+  ["🛢️",14,95,42],["🛢️",25,96.5,30],["🍷",40,96,24],["🕯️",50,93.5,26,"lueur"],["🐭",62,97,22],["🧰",74,95.5,32],["🧺",88,95.5,34],
 ];
-const decor = () => [7,37,67,90].map(t=>`<div class="poutre" style="top:${t}%"></div>`).join("")+
+const MAISON = `<div class="toit"></div><div class="cheminee"></div>`+
+  // papiers peints
+  `<div class="papier" style="top:37%;height:30%;background:repeating-linear-gradient(90deg,#fff3 0 14px,#0000 14px 30px)"></div>`+
+  `<div class="papier" style="top:67%;height:23%;background:repeating-linear-gradient(45deg,#fff3 0 8px,#0000 8px 22px)"></div>`+
+  `<div class="papier" style="top:90%;bottom:0;background:repeating-linear-gradient(#0000 0 14px,#0003 14px 16px)"></div>`+
+  `<div class="cloison" style="top:37%;height:22%"></div><div class="cloison" style="top:67%;height:14%"></div>`+
+  `<div class="escalier" style="left:8px;top:28%"></div><div class="escalier" style="right:8px;top:58%;transform:scaleX(-1)"></div>`+
+  `<div class="mur" style="left:0"></div><div class="mur" style="right:0"></div>`;
+const decor = () => MAISON+[7,37,67,90].map(t=>`<div class="poutre" style="top:${t}%"></div>`).join("")+
   DECOR.map(([d,x,y,t,c=""])=>`<span class="deco ${c}" aria-hidden="true" style="left:${x}%;top:${y}%;font-size:${t}px">${d}</span>`).join("");
 function dessiner(){
   $("prix").textContent = "🏆 " + etat.partie.recompense ;
@@ -254,16 +275,18 @@ function dessiner(){
   let voies = "";
   liste.forEach(([u,j],i)=>{
     const x = (i+.5)*100/liste.length;
-    voies += `<div class="voie" style="left:${x}%"></div><div class="tete" data-u="${u}" style="left:${x}%;bottom:${y(position(j))}%"><span>${j.tete}</span></div>`+
-      `<div class="nom" style="left:${x}%">${esc(j.nom)}</div>`;
+    voies += `<div class="voie" style="left:${x}%"></div><div class="tete" data-u="${u}" style="left:${x}%;bottom:${y(position(j))}%"><span>${j.tete}</span><b class="nom">${esc(j.nom)}</b></div>`;
     if(j.obstacle) voies += `<div class="obst" data-u="${u}" style="left:${x}%;bottom:calc(${y(position(j))}% + 30px)"><span>${TACHES[j.obstacle].ico}</span></div>`;
   });
   h += `<div id="piste"><div style="min-width:${liste.length*72}px">${voies}</div></div>`;
   // on garde les têtes existantes pour que la montée soit animée
   const avant = {}; document.querySelectorAll(".tete").forEach(t=>avant[t.dataset.u]=t.style.bottom);
   const defil = $("piste")?.scrollLeft || 0;
-  $("maison").innerHTML = h;
+  const haut = $("defile")?.scrollTop;
+  $("maison").innerHTML = `<div id="defile"><div id="scene">${h}</div></div>`;
   $("piste").scrollLeft = defil;
+  // à l'ouverture, on regarde le joueur choisi ; ensuite la vue ne bouge pas toute seule
+  if(haut===undefined) viser(moi, false); else $("defile").scrollTop = haut;
   document.querySelectorAll(".tete").forEach(t=>{
     const fin = t.style.bottom, deb = avant[t.dataset.u];
     if(deb && deb!==fin){ t.style.bottom=deb; t.offsetHeight; t.style.bottom=fin; }
@@ -276,6 +299,11 @@ const fermer = () => $("voile").classList.remove("on");
 $("voile").onclick = e => { if(e.target.id==="voile" && connecte) fermer(); };
 
 // ─── Animations ───
+function viser(u, doux=true){
+  const d = $("defile"), t = document.querySelector(`.tete[data-u="${u}"]`); if(!d || !t) return;
+  const h = $("scene").offsetHeight;
+  d.scrollTo({top: h*(1-parseFloat(t.style.bottom)/100) - d.clientHeight*.55, behavior: doux?"smooth":"auto"});
+}
 let minuteur;
 function bulle(texte){
   $("bulle").textContent = texte; $("bulle").classList.add("on");
@@ -299,12 +327,13 @@ function confettis(){
 function animer(avant){
   for(const u of ids()){
     const j = etat.joueurs[u], a = avant[u]; if(!a) continue;
-    const gain = j.points - a.points, vaincu = j.franchis > a.franchis;
+    const gain = j.points - a.points; if(gain<0) viser(u);
+    const vaincu = j.franchis > a.franchis;
     const t = document.querySelector(`.tete[data-u="${u}"]`);
     if(gain>0){
       // la course défile jusqu'à la tête qui vient de jouer
       const p = $("piste"); p.scrollTo({left: p.firstElementChild.offsetWidth*parseFloat(t.style.left)/100 - p.clientWidth/2, behavior:"smooth"});
-      t.classList.add("grimpe"); effet(u, "+"+gain);
+      viser(u); t.classList.add("grimpe"); effet(u, "+"+gain);
     }
     if(vaincu) effet(u, "💥", "boum");
     if(j.obstacle && (j.obstacle!==a.obstacle || vaincu))
