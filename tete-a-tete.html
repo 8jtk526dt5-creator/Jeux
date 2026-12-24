@@ -70,6 +70,12 @@ small{color:#bbb6d9}
 @keyframes chute{to{transform:translateY(110vh) rotate(720deg)}}
 @keyframes monte{from{transform:translateY(100%)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.effet,.confetti{display:none}}
+.deco{position:absolute;transform:translate(-50%,-50%);font-size:24px;line-height:1;pointer-events:none;opacity:.85}
+.poutre{position:absolute;left:0;right:0;height:5px;background:#8a5a3b;opacity:.55}
+.nuage{animation:derive 7s ease-in-out infinite alternate}
+.lueur{animation:lueur 1.6s ease-in-out infinite}
+@keyframes derive{to{margin-left:40px}}
+@keyframes lueur{50%{filter:brightness(1.6) drop-shadow(0 0 6px #ffd56b)}}
 </style>
 </head>
 <body>
@@ -215,6 +221,21 @@ async function demarrerFirebase(){
 }
 
 // ─── Écran ───
+// [dessin, gauche %, haut %, taille px, classe]
+const DECOR = [
+  // toit
+  ["☁️",12,3.5,22,"nuage"],["🐦",66,3,16,"nuage"],["🌙",91,3.5,22],
+  // grenier
+  ["🕸️",95,11,28],["🧳",12,33,30],["🕰️",50,17,28],["🎻",88,30,26],["📦",50,34,22],["🕯️",20,15,20,"lueur"],
+  // étage
+  ["🪟",50,44,32],["🛏️",13,62,38],["🧸",33,64,20],["🛁",86,62,34],["🪞",90,46,26],["🖼️",13,46,24],
+  // salon
+  ["🎄",87,82,42],["🎁",75,87,20],["🛋️",15,85,40],["🪴",49,85,28],["🖼️",50,73,24],["💡",30,70,20,"lueur"],
+  // cave
+  ["🛢️",12,95,24],["🍷",42,95.5,18],["🕯️",50,95,20,"lueur"],["🐭",61,96,18],["🧰",89,95,24],
+];
+const decor = () => [7,37,67,90].map(t=>`<div class="poutre" style="top:${t}%"></div>`).join("")+
+  DECOR.map(([d,x,y,t,c=""])=>`<span class="deco ${c}" aria-hidden="true" style="left:${x}%;top:${y}%;font-size:${t}px">${d}</span>`).join("");
 function dessiner(){
   $("prix").textContent = "🏆 " + etat.partie.recompense ;
   retrouverMoi();
@@ -226,7 +247,7 @@ function dessiner(){
          : etat.partie.gagnant===u ? "👑 Sur le toit !" : `Prochain obstacle : case ${j.franchis<9?10*(j.franchis+1):100}`)+`</div>`;
   }).join("");
   const y = c => 11 + c*0.81;   // case → % de hauteur
-  let h = `<span class="piece" style="top:8%">Grenier</span><span class="piece" style="top:39%">Étage</span>
+  let h = decor() + `<span class="piece" style="top:8%">Grenier</span><span class="piece" style="top:39%">Étage</span>
            <span class="piece" style="top:69%">Salon</span><span class="piece" style="bottom:5%;color:#fff9">Cave</span>
            <span class="piece" style="top:1%">Toit 🏁</span>`;
   for(let c=10;c<100;c+=10) h += `<div class="ligne" style="bottom:${y(c)}%">${c}</div>`;
