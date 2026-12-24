@@ -180,8 +180,9 @@ body.menu #stage{max-width:min(100%,calc(30vh*1.7778))}
   </div>
 </div>
 <script>/*coupe le son quand on quitte la page*/(function(){var L=[],A=window.AudioContext||window.webkitAudioContext;if(A){var P=function(){var c=new (Function.prototype.bind.apply(A,[null].concat([].slice.call(arguments))))();L.push(c);return c};P.prototype=A.prototype;try{window.AudioContext=P;window.webkitAudioContext=P}catch(e){}}
-function off(){L.forEach(function(c){try{c.suspend()}catch(e){}});[].forEach.call(document.querySelectorAll('audio,video'),function(m){try{m.pause()}catch(e){}})}
-function on(){L.forEach(function(c){try{c.resume()}catch(e){}})}
+var Z=0;if(A){var R=A.prototype.resume;A.prototype.resume=function(){if(Z)return Promise.resolve();return R.apply(this,arguments)}}
+function off(){Z=1;L.forEach(function(c){try{c.suspend()}catch(e){}});[].forEach.call(document.querySelectorAll('audio,video'),function(m){try{m.pause()}catch(e){}})}
+function on(){Z=0;L.forEach(function(c){try{c.resume()}catch(e){}})}
 addEventListener('pagehide',off);document.addEventListener('freeze',off);addEventListener('pageshow',function(e){if(e.persisted)on()});
 document.addEventListener('visibilitychange',function(){if(document.hidden)off();else on()});})();</script>
 <script>

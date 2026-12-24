@@ -52,8 +52,9 @@ canvas{position:fixed;inset:0}
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
 <div id="m"><h1>ROKH</h1><small>Version 29</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script>/*coupe le son quand on quitte la page*/(function(){var L=[],A=window.AudioContext||window.webkitAudioContext;if(A){var P=function(){var c=new (Function.prototype.bind.apply(A,[null].concat([].slice.call(arguments))))();L.push(c);return c};P.prototype=A.prototype;try{window.AudioContext=P;window.webkitAudioContext=P}catch(e){}}
-function off(){L.forEach(function(c){try{c.suspend()}catch(e){}});[].forEach.call(document.querySelectorAll('audio,video'),function(m){try{m.pause()}catch(e){}})}
-function on(){L.forEach(function(c){try{c.resume()}catch(e){}})}
+var Z=0;if(A){var R=A.prototype.resume;A.prototype.resume=function(){if(Z)return Promise.resolve();return R.apply(this,arguments)}}
+function off(){Z=1;L.forEach(function(c){try{c.suspend()}catch(e){}});[].forEach.call(document.querySelectorAll('audio,video'),function(m){try{m.pause()}catch(e){}})}
+function on(){Z=0;L.forEach(function(c){try{c.resume()}catch(e){}})}
 addEventListener('pagehide',off);document.addEventListener('freeze',off);addEventListener('pageshow',function(e){if(e.persisted)on()});
 document.addEventListener('visibilitychange',function(){if(document.hidden)off();else on()});})();</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
