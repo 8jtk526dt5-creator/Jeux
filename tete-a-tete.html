@@ -313,6 +313,9 @@ function ecranConnexion(){
 $("menu").onclick = ()=>{ if(connecte) nouvelleCourse(); };
 $("go").onclick = ()=>{ if(connecte) etat.partie.gagnant ? nouvelleCourse() : choisirTache(); };
 
+// jouable sans connexion après une première ouverture
+if("serviceWorker" in navigator) navigator.serviceWorker.register("tete-a-tete-sw.js",{scope:"tete-a-tete.html"}).catch(()=>{});
+
 dessiner();
 (DEMO ? demarrerDemo() : demarrerFirebase()).catch(e=>ouvrir(`<b>Démarrage impossible</b><small>${esc(e.message)}</small>`));
 </script>
