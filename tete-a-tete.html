@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tête à Tête</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font:16px/1.35 -apple-system,system-ui,sans-serif;background:#1d1b2e;color:#fff;overflow:hidden}
+#app{height:100vh;height:100dvh;max-width:480px;margin:auto;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 10px)}
+header{padding:8px 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:18px}
+#prix{font-size:13px;color:#ffd56b}
+button,input,select{font:inherit}
+button{border:0;border-radius:12px;background:#3a3658;color:#fff;padding:10px 14px}
+.cartes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.carte{background:#2a2744;border-radius:12px;padding:8px;font-size:13px;min-height:74px;border:2px solid transparent}
+.carte b{font-size:15px}
+.carte.bloque{border-color:#ff6b6b}
+#maison{flex:1;min-height:0;position:relative;border-radius:14px;overflow:hidden;
+  background:linear-gradient(#7ec8ff 0 7%,#f3d9b1 7% 37%,#cfe3c0 37% 67%,#e6c4cf 67% 90%,#5a4a42 90%)}
+.piece{position:absolute;left:6px;font-size:11px;color:#0007;font-weight:600}
+.voie{position:absolute;top:8%;bottom:6%;width:2px;background:#0003}
+.tete{position:absolute;transform:translate(-50%,50%);font-size:34px;transition:bottom .8s cubic-bezier(.3,1.4,.6,1);z-index:2}
+.obst{position:absolute;transform:translate(-50%,-30%);font-size:24px;z-index:3}
+.ligne{position:absolute;left:0;right:0;border-top:1px dashed #0003;font-size:10px;text-align:right;padding-right:4px;color:#0008}
+#go{margin-top:10px;font-size:22px;font-weight:800;padding:18px;background:#ff5d73}
+#voile{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:9}
+#voile.on{display:flex}
+#feuille{background:#2a2744;width:100%;max-width:480px;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;
+  padding:16px 14px calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-direction:column;gap:8px}
+#feuille button{text-align:left}
+#feuille input,#feuille select{width:100%;padding:12px;border-radius:10px;border:0;font-size:16px}
+.choix{display:flex;gap:8px}.choix button{flex:1;text-align:center!important}
+.sel{outline:3px solid #ffd56b}
+.requis{background:#a8324a!important;font-weight:700}
+small{color:#bbb6d9}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div><h1>Tête à Tête</h1><div id="prix"></div></div>
+    <button id="menu" aria-label="Menu">☰</button>
+  </header>
+  <div class="cartes" id="cartes"></div>
+  <div id="maison"></div>
+  <button id="go">✅ Tâche faite</button>
+</div>
+<div id="voile"><div id="feuille"></div></div>
+
+<script type="module">
+// ─── À REMPLIR pour le mode en ligne (laisser vide = mode démo) ───
+const FIREBASE = { apiKey:"", authDomain:"", projectId:"", appId:"" };
+const JOUEURS = [                       // uid = « User UID » dans Firebase Authentication
+  { uid:"j1", nom:"Salomon", tete:"🧔" },
+  { uid:"j2", nom:"Joueur 2", tete:"👩" },
+];
+// ──────────────────────────────────────────────────────────────
+
+const TACHES = {
+  linge:       {nom:"Lessive",             pts:3, monstre:"Montagne de linge",   ico:"🧺"},
+  aspirateur:  {nom:"Aspirateur",          pts:3, monstre:"Monstre de poussière",ico:"👾"},
+  poubelles:   {nom:"Poubelles",           pts:1, monstre:"Nuage de mouches",    ico:"🪰"},
+  sdb:         {nom:"Salle de bain",       pts:5, monstre:"Geyser de mousse",    ico:"🫧"},
+  frigo:       {nom:"Nettoyer le frigo",   pts:8, monstre:"Dragon du frigo",     ico:"🐉"},
+  vaisselle:   {nom:"Vaisselle",           pts:2},
+  table:       {nom:"Ranger / débarrasser",pts:1},
+  repas:       {nom:"Préparer le repas",   pts:4},
+  courses:     {nom:"Courses",             pts:5},
+  sols:        {nom:"Laver les sols",      pts:4},
+};
+const DEMO = !FIREBASE.apiKey;
+const SEMAINE = 7*864e5;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const neufJoueur = j => ({nom:j.nom, tete:j.tete, points:0, franchis:0, obstacle:null, joker:0});
+const neuf = (recompense="Le petit-déj au lit") => ({
+  partie:{recompense, gagnant:null},
+  joueurs:Object.fromEntries(JOUEURS.map(j=>[j.uid,neufJoueur(j)])),
+  taches:Object.fromEntries(Object.keys(TACHES).map(k=>[k,0])),   // dernière date
+});
+
+// ─── Règles du jeu (fonctions pures sur l'état) ───
+const position = j => Math.min(j.points, 10*(j.franchis+1));
+const bloque = j => j.franchis < 9 && j.points >= 10*(j.franchis+1);
+
+// l'obstacle oublié depuis le plus longtemps, différent de celui de l'autre
+function tirer(etat, uid, exclu=[]){
+  const pris = Object.entries(etat.joueurs).filter(([u])=>u!==uid).map(([,j])=>j.obstacle);
+  const libres = Object.keys(TACHES).filter(k=>TACHES[k].monstre && !pris.includes(k) && !exclu.includes(k));
+  libres.sort((a,b)=>(etat.taches[a]||0)-(etat.taches[b]||0) || Math.random()-.5);
+  return libres[0] || null;
+}
+function faire(etat, uid, tache, date){
+  const j = etat.joueurs[uid];
+  if(etat.partie.gagnant) return "La course est finie.";
+  j.points += TACHES[tache].pts;
+  etat.taches[tache] = date;
+  let msg = `+${TACHES[tache].pts} pour ${j.nom}`;
+  if(j.obstacle === tache){ j.obstacle=null; j.franchis++; msg += " : obstacle vaincu !"; }
+  if(!j.obstacle && bloque(j)){
+    j.obstacle = tirer(etat, uid);
+    msg += ` — ${TACHES[j.obstacle].monstre} barre la route !`;
+  }
+  if(!j.obstacle && j.points >= 100) etat.partie.gagnant = uid;
+  return msg;
+}
+function joker(etat, uid, date){
+  const j = etat.joueurs[uid];
+  if(!j.obstacle) return "Aucun obstacle à remplacer.";
+  if(date - j.joker < SEMAINE) return "Joker déjà utilisé ces 7 derniers jours.";
+  j.obstacle = tirer(etat, uid, [j.obstacle]);
+  j.joker = date;
+  return `Joker ! Nouvel obstacle : ${TACHES[j.obstacle].monstre}`;
+}
+
+// ─── Stockage : démo (appareil) ou Firestore (transactions) ───
+let etat = neuf(), moi = DEMO ? JOUEURS[0].uid : null, base;
+
+async function demarrerDemo(){
+  let sauve = false;
+  try{ const s = JSON.parse(localStorage.getItem("tat")); if(s?.joueurs){ etat = s; sauve = true; } }catch(e){}
+  base = {
+    async agir(fn){ const msg = fn(etat); try{localStorage.setItem("tat",JSON.stringify(etat))}catch(e){} return msg; },
+    async lire(){},
+  };
+  dessiner();
+  if(!sauve) nouvelleCourse();   // première ouverture : choisir les noms
+}
+
+async function demarrerFirebase(){
+  const v = "https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+  const [A,Au,F] = await Promise.all(["app","auth","firestore"].map(m=>import(v+m+".js")));
+  const app = A.initializeApp(FIREBASE), auth = Au.getAuth(app), db = F.getFirestore(app);
+  const rPartie = F.doc(db,"partie","courante");
+  const rJ = uid => F.doc(db,"joueurs",uid);
+  const rT = k => F.doc(db,"taches",k);
+
+  async function charger(get){
+    const p = await get(rPartie);
+    if(!p.exists()) return null;
+    const e = neuf(); e.partie = p.data();
+    for(const j of JOUEURS){ const s = await get(rJ(j.uid)); if(s.exists()) e.joueurs[j.uid]=s.data(); }
+    for(const k in TACHES){ const s = await get(rT(k)); if(s.exists()) e.taches[k]=s.data().date; }
+    return e;
+  }
+  base = {
+    async lire(){ etat = await charger(F.getDoc) || neuf(); },
+    async agir(fn, tache){
+      let msg, suivant;
+      await F.runTransaction(db, async tx=>{
+        suivant = await charger(r=>tx.get(r)) || neuf();
+        msg = fn(suivant);
+        tx.set(rPartie, suivant.partie);
+        for(const j of JOUEURS) tx.set(rJ(j.uid), suivant.joueurs[j.uid]);
+        for(const k in TACHES) tx.set(rT(k), {nom:TACHES[k].nom, points:TACHES[k].pts, date:suivant.taches[k]||0});
+        if(tache) tx.set(F.doc(F.collection(db,"historique")), {joueur:moi, tache, date:Date.now()});
+      });
+      etat = suivant; return msg;
+    },
+    connexion:(m,p)=>Au.signInWithEmailAndPassword(auth,m,p),
+  };
+  Au.onAuthStateChanged(auth, async u=>{
+    if(!u) return ecranConnexion();
+    if(!JOUEURS.some(j=>j.uid===u.uid)) return ouvrir(`<b>Compte non inscrit à la course.</b><small>UID : ${esc(u.uid)}</small>`);
+    moi = u.uid;
+    try{ await base.lire(); fermer(); dessiner(); }catch(e){ ouvrir(`<b>Lecture impossible</b><small>${esc(e.message)}</small>`); }
+  });
+  // relecture quand on revient sur la page
+  document.addEventListener("visibilitychange", async ()=>{
+    if(!document.hidden && moi){ try{ await base.lire(); dessiner(); }catch(e){} }
+  });
+}
+
+// ─── Écran ───
+function dessiner(){
+  $("prix").textContent = "🏆 " + etat.partie.recompense + (DEMO?" · démo":"");
+  const liste = JOUEURS.map(j=>[j.uid, etat.joueurs[j.uid]]);
+  $("cartes").innerHTML = liste.map(([u,j])=>{
+    const t = TACHES[j.obstacle], reserve = j.points - position(j);
+    return `<div class="carte ${t?'bloque':''}"><b>${j.tete} ${esc(j.nom)}</b> · ${position(j)}/100<br>`+
+      (t ? `${t.ico} ${t.monstre}<br>→ ${t.nom} (${t.pts} pt${t.pts>1?'s':''})`+(reserve?` · réserve ${reserve}`:'')
+         : etat.partie.gagnant===u ? "👑 Sur le toit !" : `Prochain obstacle : case ${j.franchis<9?10*(j.franchis+1):100}`)+`</div>`;
+  }).join("");
+  const y = c => 6 + c*0.86;   // case → % de hauteur
+  let h = `<span class="piece" style="top:8%">Grenier</span><span class="piece" style="top:39%">Étage</span>
+           <span class="piece" style="top:69%">Salon</span><span class="piece" style="bottom:2%;color:#fff9">Cave</span>
+           <span class="piece" style="top:1%">Toit 🏁</span>`;
+  for(let c=10;c<100;c+=10) h += `<div class="ligne" style="bottom:${y(c)}%">${c}</div>`;
+  liste.forEach(([u,j],i)=>{
+    const x = i ? 66 : 34;
+    h += `<div class="voie" style="left:${x}%"></div><div class="tete" data-u="${u}" style="left:${x}%;bottom:${y(position(j))}%">${j.tete}</div>`;
+    if(j.obstacle) h += `<div class="obst" style="left:${x+13*(i?1:-1)}%;bottom:${y(position(j))}%">${TACHES[j.obstacle].ico}</div>`;
+  });
+  // on garde les têtes existantes pour que la montée soit animée
+  const avant = {}; document.querySelectorAll(".tete").forEach(t=>avant[t.dataset.u]=t.style.bottom);
+  $("maison").innerHTML = h;
+  document.querySelectorAll(".tete").forEach(t=>{
+    const fin = t.style.bottom, deb = avant[t.dataset.u];
+    if(deb && deb!==fin){ t.style.bottom=deb; t.offsetHeight; t.style.bottom=fin; }
+  });
+  $("go").textContent = etat.partie.gagnant ? "🔁 Nouvelle course" : "✅ Tâche faite";
+}
+
+const ouvrir = html => { $("feuille").innerHTML = html; $("voile").classList.add("on"); };
+const fermer = () => $("voile").classList.remove("on");
+$("voile").onclick = e => { if(e.target.id==="voile" && moi) fermer(); };
+
+let occupe = false;
+async function jouer(fn, tache){
+  if(occupe) return; occupe = true;
+  try{
+    const msg = await base.agir(fn, tache);
+    dessiner();
+    const g = etat.partie.gagnant;
+    ouvrir(`<b>${esc(msg)}</b>`+(g?`<div>👑 ${esc(etat.joueurs[g].nom)} gagne : ${esc(etat.partie.recompense)}</div>`:'')+`<button id="ok">OK</button>`);
+    $("ok").onclick = fermer;
+  }catch(e){
+    ouvrir(`<b>Pas enregistré</b><small>Vérifie la connexion. ${esc(e.message)}</small>`);
+  }finally{ occupe = false; }
+}
+
+function choisirTache(){
+  const j = etat.joueurs[moi];
+  const cles = Object.keys(TACHES).sort((a,b)=>(b===j.obstacle)-(a===j.obstacle));
+  ouvrir(
+    (DEMO ? `<div class="choix">${JOUEURS.map(p=>`<button data-p="${p.uid}" class="${p.uid===moi?'sel':''}">${p.tete} ${esc(etat.joueurs[p.uid].nom)}</button>`).join("")}</div>`:'')+
+    cles.map(k=>`<button data-t="${k}" class="${k===j.obstacle?'requis':''}">${TACHES[k].nom} · +${TACHES[k].pts}</button>`).join("")+
+    (j.obstacle?`<button id="jok">🃏 Joker : changer d'obstacle</button>`:'')
+  );
+  $("feuille").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{ moi=b.dataset.p; choisirTache(); });
+  $("feuille").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{
+    const uid=moi, k=b.dataset.t; fermer(); jouer(e=>faire(e,uid,k,Date.now()), k);
+  });
+  if($("jok")) $("jok").onclick=()=>{ const uid=moi; fermer(); jouer(e=>joker(e,uid,Date.now())); };
+}
+
+function nouvelleCourse(){
+  const enCours = Object.values(etat.joueurs).some(j=>j.points>0);
+  ouvrir(`<b>Les joueurs</b>`+
+    JOUEURS.map(p=>`<label>${etat.joueurs[p.uid].tete} <small>Nom</small><input data-n="${p.uid}" value="${esc(etat.joueurs[p.uid].nom)}" maxlength="14"></label>`).join("")+
+    `<label>🏆 <small>Récompense du gagnant</small><input id="rec" value="${esc(etat.partie.recompense)}" maxlength="60"></label>
+    <button id="ok" class="requis">▶️ Lancer une nouvelle partie</button>`+
+    (enCours?`<small>La partie en cours sera effacée.</small><button id="garder">Garder la partie, enregistrer les noms</button>`:''));
+  const saisie = () => Object.fromEntries([...$("feuille").querySelectorAll("[data-n]")]
+    .map(i=>[i.dataset.n, i.value.trim() || JOUEURS.find(p=>p.uid===i.dataset.n).nom]));
+  $("ok").onclick = ()=>{
+    const noms = saisie(), r = $("rec").value.trim() || "La gloire"; fermer();
+    jouer(e=>{ const n = neuf(r);
+      // on garde les dates des tâches et le joker de la semaine
+      for(const u in n.joueurs){ n.joueurs[u].nom = noms[u]; n.joueurs[u].joker = e.joueurs[u].joker; }
+      e.partie=n.partie; e.joueurs=n.joueurs; return "C'est parti !"; });
+  };
+  if($("garder")) $("garder").onclick = ()=>{
+    const noms = saisie(), r = $("rec").value.trim() || "La gloire"; fermer();
+    jouer(e=>{ for(const u in noms) e.joueurs[u].nom = noms[u]; e.partie.recompense = r; return "Enregistré."; });
+  };
+}
+
+function ecranConnexion(){
+  moi = null;
+  ouvrir(`<b>Connexion</b><input id="mail" type="email" placeholder="E-mail" autocomplete="username">
+    <input id="mdp" type="password" placeholder="Mot de passe" autocomplete="current-password">
+    <button id="ok" class="requis">Entrer</button><small id="err"></small>`);
+  $("ok").onclick = ()=>base.connexion($("mail").value.trim(), $("mdp").value)
+    .catch(()=>$("err").textContent="E-mail ou mot de passe refusé.");
+}
+
+$("menu").onclick = ()=>{ if(moi) nouvelleCourse(); };
+$("go").onclick = ()=>{ if(moi) etat.partie.gagnant ? nouvelleCourse() : choisirTache(); };
+
+dessiner();
+(DEMO ? demarrerDemo() : demarrerFirebase()).catch(e=>ouvrir(`<b>Démarrage impossible</b><small>${esc(e.message)}</small>`));
+</script>
+</body>
+</html>

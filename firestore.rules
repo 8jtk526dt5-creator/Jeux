@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Remplacer par les deux « User UID » de Firebase Authentication
+    function joueur() {
+      return request.auth != null
+        && request.auth.uid in ['UID_JOUEUR_1', 'UID_JOUEUR_2'];
+    }
+
+    match /partie/{id}  { allow read, write: if joueur(); }
+    match /joueurs/{id} { allow read, write: if joueur(); }
+    match /taches/{id}  { allow read, write: if joueur(); }
+
+    // L'historique s'ajoute mais ne se réécrit pas
+    match /historique/{id} {
+      allow read: if joueur();
+      allow create: if joueur() && request.resource.data.joueur == request.auth.uid;
+    }
+  }
+}
