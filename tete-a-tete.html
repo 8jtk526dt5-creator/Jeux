@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Tête à Tête</title>
+<link rel="apple-touch-icon" href="tete-a-tete.png">
+<link rel="icon" type="image/png" href="tete-a-tete.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -242,7 +244,7 @@ function choisirTache(){
 
 function nouvelleCourse(){
   const enCours = Object.values(etat.joueurs).some(j=>j.points>0);
-  ouvrir(`<b>Les joueurs</b>`+
+  ouvrir(`<img src="tete-a-tete.png" alt="" style="width:130px;align-self:center;border-radius:24px;flex:none"><b>Les joueurs</b>`+
     JOUEURS.map(p=>`<label>${etat.joueurs[p.uid].tete} <small>Nom</small><input data-n="${p.uid}" value="${esc(etat.joueurs[p.uid].nom)}" maxlength="14"></label>`).join("")+
     `<label>🏆 <small>Récompense du gagnant</small><input id="rec" value="${esc(etat.partie.recompense)}" maxlength="60"></label>
     <button id="ok" class="requis">▶️ Lancer une nouvelle partie</button>`+
