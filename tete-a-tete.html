@@ -52,7 +52,7 @@ small{color:#bbb6d9}
 <div id="app">
   <header>
     <div><h1>Tête à Tête</h1><div id="prix"></div></div>
-    <button id="menu" aria-label="Menu">☰</button>
+    <div style="display:flex;gap:8px"><button id="recommencer">🔁 Recommencer</button><button id="menu" aria-label="Joueurs">☰</button></div>
   </header>
   <div class="cartes" id="cartes"></div>
   <div id="maison"></div>
@@ -191,7 +191,7 @@ async function demarrerFirebase(){
 
 // ─── Écran ───
 function dessiner(){
-  $("prix").textContent = "🏆 " + etat.partie.recompense + (DEMO?" · démo":"");
+  $("prix").textContent = "🏆 " + etat.partie.recompense ;
   retrouverMoi();
   const liste = ids().map(u=>[u, etat.joueurs[u]]);
   $("cartes").innerHTML = liste.map(([u,j])=>{
@@ -200,7 +200,7 @@ function dessiner(){
       (t ? `${t.ico} ${t.monstre}<br>→ ${t.nom} (${t.pts} pt${t.pts>1?'s':''})`+(reserve?` · réserve ${reserve}`:'')
          : etat.partie.gagnant===u ? "👑 Sur le toit !" : `Prochain obstacle : case ${j.franchis<9?10*(j.franchis+1):100}`)+`</div>`;
   }).join("");
-  const y = c => 6 + c*0.86;   // case → % de hauteur
+  const y = c => 11 + c*0.81;   // case → % de hauteur
   let h = `<span class="piece" style="top:8%">Grenier</span><span class="piece" style="top:39%">Étage</span>
            <span class="piece" style="top:69%">Salon</span><span class="piece" style="bottom:5%;color:#fff9">Cave</span>
            <span class="piece" style="top:1%">Toit 🏁</span>`;
@@ -301,6 +301,18 @@ function nouvelleCourse(){
   if($("garder")) $("garder").onclick = ()=>appliquer(true, "Enregistré.");
 }
 
+function recommencer(){
+  ouvrir(`<b>Recommencer la partie ?</b><small>Tout le monde repart de la cave. Les joueurs et la récompense restent.</small>
+    <button id="oui" class="requis">🔁 Oui, recommencer</button><button id="non">Annuler</button>`);
+  $("non").onclick = fermer;
+  $("oui").onclick = ()=>{ fermer(); jouer(e=>{
+    for(const u of e.partie.ordre){ const j = e.joueurs[u];
+      e.joueurs[u] = {...neufJoueur(j.nom,j.tete), joker:j.joker}; }
+    e.partie.gagnant = null;
+    return "C'est reparti !";
+  }); };
+}
+
 function ecranConnexion(){
   connecte = false;
   ouvrir(`<b>Connexion</b><input id="mail" type="email" placeholder="E-mail" autocomplete="username">
@@ -310,6 +322,7 @@ function ecranConnexion(){
     .catch(()=>$("err").textContent="E-mail ou mot de passe refusé.");
 }
 
+$("recommencer").onclick = ()=>{ if(connecte) recommencer(); };
 $("menu").onclick = ()=>{ if(connecte) nouvelleCourse(); };
 $("go").onclick = ()=>{ if(connecte) etat.partie.gagnant ? nouvelleCourse() : choisirTache(); };
 
