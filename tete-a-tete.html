@@ -86,6 +86,7 @@ small{color:#bbb6d9}
 .lueur{animation:lueur 1.6s ease-in-out infinite}
 @keyframes derive{to{margin-left:40px}}
 @keyframes lueur{50%{filter:brightness(1.6) drop-shadow(0 0 6px #ffd56b)}}
+.cagnotte{display:inline-block;font-size:17px;font-weight:800;color:#ffd56b}
 </style>
 </head>
 <body>
@@ -124,7 +125,9 @@ const TETES = ["🧔","👩","👨","👧","👦","👵","👴","🧑","🐱","�
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-const neufJoueur = (nom,tete) => ({nom, tete, points:0, franchis:0, obstacle:null, joker:0});
+const neufJoueur = (nom,tete) => ({nom, tete, points:0, franchis:0, obstacle:null, joker:0, total:0});
+// cagnotte : tous les points gagnés, gardés d'une course à l'autre
+const total = j => j.total ?? j.points;
 const neuf = (recompense="Le petit-déj au lit") => ({
   partie:{recompense, gagnant:null, ordre:["j1","j2"]},
   joueurs:{j1:neufJoueur("Salomon","🧔"), j2:neufJoueur("Joueur 2","👩")},
@@ -145,6 +148,7 @@ function tirer(etat, uid, exclu=[]){
 function faire(etat, uid, tache, date){
   const j = etat.joueurs[uid];
   if(etat.partie.gagnant) return "La course est finie.";
+  j.total = total(j) + TACHES[tache].pts;
   j.points += TACHES[tache].pts;
   etat.taches[tache] = date;
   let msg = `+${TACHES[tache].pts} pour ${j.nom}`;
@@ -263,9 +267,9 @@ function dessiner(){
   const liste = ids().map(u=>[u, etat.joueurs[u]]);
   $("cartes").innerHTML = liste.map(([u,j])=>{
     const t = TACHES[j.obstacle], reserve = j.points - position(j);
-    return `<div class="carte ${t?'bloque':''}"><b>${j.tete} ${esc(j.nom)}</b> · ${position(j)}/100<br>`+
+    return `<div class="carte ${t?'bloque':''}"><b>${j.tete} ${esc(j.nom)}</b> <br><span class="cagnotte">⭐ ${total(j)} pt${total(j)>1?"s":""}</span><br>`+
       (t ? `${t.ico} ${t.monstre}<br>→ ${t.nom} (${t.pts} pt${t.pts>1?'s':''})`+(reserve?` · réserve ${reserve}`:'')
-         : etat.partie.gagnant===u ? "👑 Sur le toit !" : `Prochain obstacle : case ${j.franchis<9?10*(j.franchis+1):100}`)+`</div>`;
+         : etat.partie.gagnant===u ? "👑 Sur le toit !" : j.franchis<9 ? `Obstacle dans ${10*(j.franchis+1)-j.points} pts` : `Toit dans ${100-j.points} pts`)+`</div>`;
   }).join("");
   const y = c => 11 + c*0.81;   // case → % de hauteur
   let h = decor() + `<span class="piece" style="top:8%">Grenier</span><span class="piece" style="top:39%">Étage</span>
@@ -408,7 +412,7 @@ function nouvelleCourse(){
         const ancien = e.joueurs[p.u];
         // nouvelle partie : on repart de zéro mais on garde le joker de la semaine
         joueurs[p.u] = garder && ancien ? {...ancien, nom:p.nom, tete:p.tete}
-                                        : {...neufJoueur(p.nom,p.tete), joker:ancien?.joker||0};
+                                        : {...neufJoueur(p.nom,p.tete), joker:ancien?.joker||0, total:ancien?total(ancien):0};
       }
       e.joueurs = joueurs;
       e.partie = {recompense:r, gagnant: garder && joueurs[e.partie.gagnant] ? e.partie.gagnant : null, ordre:liste.map(p=>p.u)};
@@ -420,12 +424,12 @@ function nouvelleCourse(){
 }
 
 function recommencer(){
-  ouvrir(`<b>Recommencer la partie ?</b><small>Tout le monde repart de la cave. Les joueurs et la récompense restent.</small>
+  ouvrir(`<b>Recommencer la partie ?</b><small>Tout le monde repart de la cave. Les joueurs, la récompense et les points ⭐ accumulés restent.</small>
     <button id="oui" class="requis">🔁 Oui, recommencer</button><button id="non">Annuler</button>`);
   $("non").onclick = fermer;
   $("oui").onclick = ()=>{ fermer(); jouer(e=>{
     for(const u of e.partie.ordre){ const j = e.joueurs[u];
-      e.joueurs[u] = {...neufJoueur(j.nom,j.tete), joker:j.joker}; }
+      e.joueurs[u] = {...neufJoueur(j.nom,j.tete), joker:j.joker, total:total(j)}; }
     e.partie.gagnant = null;
     return "C'est reparti !";
   }); };
