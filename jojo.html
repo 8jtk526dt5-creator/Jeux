@@ -419,8 +419,8 @@ function getPose(a){
   if(a.ducking&&(a.st==='idle'||a.st==='walk'||a.st==='block'))return mkP(.55,0,[1.2,2.7],[1.4,2.9],[1.5,-1.2],[1.5,.9],0);
   switch(a.st){
   case 'walk':{
-    const dirn=(a.vx*a.f>=0)?1:-1,ph=t*11*dirn,L=walkLegs(ph);
-    return mkP(.1+br,0,[.7,2.2],[.95,2.35],L[0],L[1]);
+    const dirn=(a.vx*a.f>=0)?1:-1,ph=(a._wp||0)*dirn,L=walkLegs(ph),bob=-Math.abs(Math.sin(ph))*.12;
+    return mkP(.1+br+Math.sin(ph*2)*.015,0,[.7+Math.sin(ph)*.12*dirn,2.2],[.95-Math.sin(ph)*.12*dirn,2.35],L[0],L[1],bob);
   }
   case 'jump':
     return a.vy<0?mkP(.1,0,[.5,1.9],[.8,2.2],[.2,-.9],[.9,-.3]):mkP(.05,0,[.4,1.7],[.7,2.0],[-.1,-.1],[.5,.15]);
@@ -464,6 +464,25 @@ function getPose(a){
   }
 }
 
+/* lissage : la pose affichée glisse vers la pose cible (plus de changements brusques) */
+const _PK=['lean','tilt','sink'],_PA=['aB','aF','lB','lF'];
+function smoothPose(a){
+  const T=getPose(a);
+  if(a.isGhost||!a._ps){a._ps=JSON.parse(JSON.stringify(T));a._pt=G.t;return a._ps}
+  const dt=clamp(G.t-a._pt,0,.05);
+  if(dt>0){
+    a._pt=G.t;
+    // marche : la foulée avance avec la vitesse réelle
+    a._wp=(a._wp||0)+Math.abs(a.vx||0)*dt*.085;
+    const fast=a.st==='atk'||a.st==='hurt'||a.st==='dash'||a.st==='pose';
+    const k=1-Math.exp(-dt*(fast?44:(a.st==='walk'?30:15)));
+    const S=a._ps;
+    _PK.forEach(n=>{S[n]+=(T[n]-S[n])*k});
+    _PA.forEach(n=>{S[n][0]+=(T[n][0]-S[n][0])*k;S[n][1]+=(T[n][1]-S[n][1])*k});
+  }
+  return a._ps;
+}
+
 function rigJ(X,Y,f,P,S){
   const T=12*S,SH=12*S,TO=16*S,UA=9*S,FA=9*S;
   const leg=a=>{const kx=Math.sin(a[0])*T*f,ky=Math.cos(a[0])*T;return[kx,ky,kx+Math.sin(a[1])*SH*f,ky+Math.cos(a[1])*SH]};
@@ -498,7 +517,7 @@ function hairDraw(hx,hy,f,col,style,t,sway){
 
 /* dessin d'un humanoïde ; alpha pour images rémanentes */
 function human(a,alpha,ns){
-  const d=a.d,f=a.f,S=d.bulk,P=getPose(a),J=rigJ(a.x,a.y,f,P,S);
+  const d=a.d,f=a.f,S=d.bulk,P=smoothPose(a),J=rigJ(a.x,a.y,f,P,S);
   const lying=a.st==='ko'||a.st==='down'||a.st==='getup';
   cx.globalAlpha=alpha==null?1:alpha;
   if(!ns)shadow(a.x,GROUND,lying?44:28,.55*(alpha==null?1:alpha),GROUND-a.y);
@@ -990,7 +1009,7 @@ function impact(x,y,heavy,col){
     G.words.push({x:x+rnd(-8,8),y:y-14,t:.55,max:.55,s:w[Math.random()*w.length|0],col:heavy?'#ffd23f':'#ffffff'});
   }
 }
-function ghost(a){G.ghosts.push({a:Object.assign({},a,{standT:0}),life:.26,max:.26})}
+function ghost(a){G.ghosts.push({a:Object.assign({},a,{standT:0,isGhost:true}),life:.26,max:.26})}
 
 /* ---------- touches / dégâts ---------- */
 function inReach(a,o,rng){return (o.x-a.x)*a.f>-6&&Math.abs(o.x-a.x)<rng&&Math.abs(o.y-a.y)<40}
@@ -1024,7 +1043,7 @@ function strike(a,o,dmg,kb,launch,heavy,ub){
   o.hp=Math.max(0,o.hp-d);
   if(!(a.ultUntil>performance.now())){a.ult=Math.min(100,a.ult+d*(a.isFoe?1.0*D().ult:1.6));o.ult=Math.min(100,o.ult+d*.8)}   // l'ultime ne recharge pas la jauge d'ultime
   a.comboN++;a.comboT=1.2;o.comboN=0;
-  impact(ix,hy,heavy,a.isFoe?'#ff2e93':'#ffd23f');G.zpunch=Math.max(G.zpunch,heavy?.09:.035);
+  impact(ix,hy,heavy,a.isFoe?'#ff2e93':'#ffd23f');if(heavy)G.zpunch=Math.max(G.zpunch,.045);
   (heavy?sfx.heavy:sfx.hit)();
   G.hitstop=Math.max(G.hitstop,heavy?.13:.055);
   G.shake=Math.max(G.shake,heavy?5:2.5);
@@ -1131,7 +1150,7 @@ function updPlayer(a,o,dt){
     if(inp.guard&&!air){a.guarding=true;a.st='block';a.vx*=.6}
     else{
       const sp=134*a.d.spd*(a.boost>0?1.25:1)*(a.ducking?.3:1);
-      a.vx=lerp(a.vx,mv*sp,Math.min(1,dt*(air?16:22)));
+      a.vx=lerp(a.vx,mv*sp,Math.min(1,dt*(air?10:13)));
       a.st=air?'jump':(Math.abs(mv)?'walk':'idle');
     }
     if(inp.jump&&!air){a.vy=-310;sfx.jump();dust(a.x,GROUND,4)}
@@ -1184,8 +1203,8 @@ function updFoe(a,o,dt){
     a.aiAct='';a.aiT=.08;
   }
   if(a.aiT>0){
-    if(a.aiAct==='in'){a.vx=a.f*a.d.spd*66*D().spd;a.st='walk'}
-    else if(a.aiAct==='out'){a.vx=-a.f*a.d.spd*50*D().spd;a.st='walk'}
+    if(a.aiAct==='in'){a.vx=lerp(a.vx,a.f*a.d.spd*66*D().spd,Math.min(1,dt*9));a.st='walk'}
+    else if(a.aiAct==='out'){a.vx=lerp(a.vx,-a.f*a.d.spd*50*D().spd,Math.min(1,dt*9));a.st='walk'}
     else{a.vx*=.8;a.st='idle'}
     return;
   }
@@ -1834,7 +1853,7 @@ function fx3dShafts(i,t,camX){   // rayons de lumière en parallaxe
 function fx3dCamUpdate(dt){      // le zoom suit la distance entre les combattants (travelling)
   if(!me||!foe)return;
   const d=Math.abs(me.x-foe.x);
-  const tgt=G.mode==='fight'?1+clamp((200-d)/200,0,1)*.13:1;
+  const tgt=G.mode==='fight'?1+clamp((120-d)/120,0,1)*.05:1;
   G.zpunch=Math.max(0,G.zpunch-dt*.35);
   G.zoom=lerp(G.zoom,tgt,1-Math.exp(-dt*3.5));
 }
@@ -1945,7 +1964,7 @@ function drawPose(){
   cx.fillStyle=d.glow;cx.globalAlpha=.35;
   for(let i=0;i<46;i++){const yy=((i*37+G.t*600)%H),xx=((i*91+G.t*900)%(W+60))-30;cx.fillRect(Math.round(W-xx),Math.round(yy),30+(i%4)*14,1+(i%3==0?1:0))}
   cx.globalAlpha=1;
-  const c=Object.assign({},a,{x:0,y:0,standT:1,sOff:-24,sMode:'pose',f:1,vx:0});
+  const c=Object.assign({},a,{x:0,y:0,standT:1,sOff:-24,sMode:'pose',f:1,vx:0,isGhost:true});
   cx.save();cx.translate(Math.round(W/2),172);cx.scale(2,2);
   stand(c);human(c,1,true);
   cx.restore();
@@ -2299,7 +2318,7 @@ function clearEdges(){inp.jump=inp.hit=inp.rush=inp.spec=inp.dash=inp.ult=inp.st
 
 function updCam(dt){
   let t=0;if(me&&foe&&G.mode!=='menu')t=clamp((me.x+foe.x)/2-W/2,0,WORLD-W);
-  G.cam=lerp(G.cam,t,1-Math.exp(-dt*8));
+  G.cam=lerp(G.cam,t,1-Math.exp(-dt*5));
 }
 function tick(rdt){
   G.t+=rdt;updCam(rdt);fx3dCamUpdate(rdt);netTick(rdt);
