@@ -287,6 +287,8 @@ function resize(){
 }
 resize();
 window.addEventListener('resize', resize);
+window.addEventListener('resize', ()=>{ if(typeof fxInit==='function') fxInit(); });
+window.addEventListener('keydown',e=>{ if(e.code==='KeyX'){ FXL.lvl=(FXL.lvl+1)%3; FXL.lock=true; } });
 // iOS: empêche zoom/scroll sauf sur les zones de jeu (géré dans setupTouchControls)
 document.addEventListener('gesturestart',  e=>e.preventDefault(), {passive:false});
 document.addEventListener('gesturechange', e=>e.preventDefault(), {passive:false});
@@ -722,10 +724,13 @@ function drawPlaneShadow(){
     [sh.f,-sh.L*.8],[sh.T,-sh.L*.85],[sh.T,-sh.L],[0,-sh.L*.95]];
   const pts=base.concat(base.slice(1,-1).reverse().map(p=>[-p[0],p[1]]));
   const cy=Math.cos(yaw), sy=Math.sin(yaw), gy=terrainH(px,pz)+0.12;
-  const P=pts.map(p=>[px+p[0]*cy+p[1]*sy, gy, pz-p[0]*sy+p[1]*cy]);
-  const r=projClip(P); if(!r) return;
-  const al=0.38*(1-py/160);
-  faces.push({pts:r.pts,col:`rgba(0,0,0,${al.toFixed(2)})`,depth:5});
+  const offX=-0.55/0.22*py*0.22, offZ=-0.8/0.22*py*0.22;
+  const fade=1-py/160;
+  for(const [sc,al] of [[1.0,0.30],[1.1+py/260,0.17],[1.28+py/150,0.10]]){
+    const P=pts.map(p=>[px+offX+(p[0]*cy+p[1]*sy)*sc, gy, pz+offZ+(-p[0]*sy+p[1]*cy)*sc]);
+    const r=projClip(P); if(!r) continue;
+    faces.push({pts:r.pts,col:`rgba(0,0,0,${(al*fade).toFixed(3)})`,depth:5+sc});
+  }
 }
 
 // Disque plan (face de pneu, jante, moyeu) dans le plan XZ local, à la hauteur y
@@ -876,7 +881,7 @@ function fogRGB(c,d,k){
   let r=c[0],g=c[1],b=c[2];
   if(night){ r*=0.13; g*=0.18; b*=0.32; }
   r*=k; g*=k; b*=k;
-  const F=night?[0,10,30]:[56,104,166];
+  const F=night?[0,10,30]:[158,190,222];
   let f=(d-2000)/9000; f=f<0?0:f>0.88?0.88:f;
   return `rgb(${(r+(F[0]-r)*f)|0},${(g+(F[1]-g)*f)|0},${(b+(F[2]-b)*f)|0})`;
 }
@@ -908,23 +913,184 @@ function groundPoly(P,col,layer){
   faces.push({pts:r.pts,col,depth:layer+r.dep});
 }
 
+// ═══ EFFETS : particules, ciel procédural, post-traitement ═══════════════════
+let frameDt=0.016;
+const PARTS=[];
+function emitP(x,y,z,vx,vy,vz,life,r0,gr,col,al){ if(PARTS.length>320) PARTS.shift(); PARTS.push({x,y,z,vx,vy,vz,t:0,life,r0,gr,col,al}); }
+function drawParts(){
+  for(let i=PARTS.length-1;i>=0;i--){
+    const p=PARTS[i]; p.t+=frameDt;
+    if(p.t>p.life){ PARTS.splice(i,1); continue; }
+    p.x+=p.vx*frameDt; p.y+=p.vy*frameDt; p.z+=p.vz*frameDt; p.vy*=0.985; p.vx*=0.99; p.vz*=0.99;
+    const pr=proj(p.x,p.y,p.z); if(!pr) continue;
+    const rad=(p.r0+p.gr*p.t)*FOV/pr[2]; if(rad<0.7||rad>260) continue;
+    const k=p.t/p.life, al=p.al*(1-k)*(k<0.12?k/0.12:1);
+    const P=[]; for(let q=0;q<9;q++){ const a=q/9*Math.PI*2; P.push([pr[0]+Math.cos(a)*rad,pr[1]+Math.sin(a)*rad*0.85]); }
+    faces.push({pts:P,col:`rgba(${p.col},${al.toFixed(3)})`,depth:pr[2]-2});
+  }
+}
+function tireSmoke(burst){
+  const g=GEAR[chosenPlane]||GEAR.a320, sc=PSCALE[chosenPlane]||1;
+  const fx=Math.sin(yaw), fz=Math.cos(yaw), rx=Math.cos(yaw), rz=-Math.sin(yaw);
+  const n=burst?10:1;
+  for(const leg of g.L) for(const sg of [-1,1]) for(let q=0;q<n;q++){
+    const x=px+fx*leg.z*sc+rx*leg.x*sg*sc, z=pz+fz*leg.z*sc+rz*leg.x*sg*sc;
+    emitP(x+(Math.random()-0.5),0.4,z+(Math.random()-0.5),-fx*(2+Math.random()*3)+(Math.random()-0.5)*2,0.6+Math.random()*1.2,-fz*(2+Math.random()*3)+(Math.random()-0.5)*2,1.8+Math.random()*1.4,0.5,burst?1.6:1.0,'232,232,236',burst?0.55:0.3);
+  }
+}
+let contrailT=0;
+function emitFX(){
+  if(rolling){ const sp=Math.hypot(vx,vz); if(sp>9&&Math.random()<0.25) tireSmoke(false); }
+  if(py>110&&!rolling&&['a320','b747','learjet','concorde'].includes(chosenPlane)){
+    contrailT+=frameDt; if(contrailT>0.05){ contrailT=0;
+      const g=GEAR[chosenPlane], sc=PSCALE[chosenPlane]||1, fx=Math.sin(yaw), fz=Math.cos(yaw), rx=Math.cos(yaw), rz=-Math.sin(yaw);
+      const lat=[g.L[0].x*sc*(chosenPlane==='learjet'?1.1:0.9)].concat(chosenPlane==='b747'||chosenPlane==='concorde'?[g.L[0].x*sc*1.55]:[]);
+      for(const l of lat) for(const sg of [-1,1]) emitP(px-fx*5*sc+rx*l*sg,py-0.6,pz-fz*5*sc+rz*l*sg,0,0,0,6,0.5,0.28,'255,255,255',0.26);
+    }
+  }
+}
+// Ciel procédural type HDRI : dégradé de Rayleigh ancré sur l'horizon, halo solaire, panorama de cirrus
+let skyTex=null;
+function makeSkyTex(){
+  const W=1024,Hh=110, c=document.createElement('canvas'); c.width=W; c.height=Hh;
+  const x=c.getContext('2d'), im=x.createImageData(W,Hh);
+  for(let v=0;v<Hh;v++) for(let u=0;u<W;u++){
+    const a=u/W*Math.PI*2, X=Math.cos(a)*6+v*0.05, Z=Math.sin(a)*6+v*0.09;
+    const n=vnoise(X*1.1,Z*1.1)*0.5+vnoise(X*2.7+5,Z*2.7+1)*0.3+vnoise(X*6+2,Z*6+8)*0.2;
+    const cl=Math.max(0,Math.min(1,(n-0.5)*3.2)), prof=Math.pow(Math.sin(Math.PI*(v+0.5)/Hh),0.9);
+    const i=(v*W+u)*4; im.data[i]=255; im.data[i+1]=250-(1-cl)*10; im.data[i+2]=242; im.data[i+3]=cl*prof*190;
+  }
+  x.putImageData(im,0,0); skyTex=c;
+}
+function drawSky(){
+  const W=cv.width,H=cv.height;
+  const fx=tarX-camX, fz=tarZ-camZ, fl=Math.hypot(fx,fz)||1, dx=fx/fl, dz=fz/fl;
+  const hp=proj(camX+dx*1e6,camY,camZ+dz*1e6);
+  const yh=hp?hp[1]:H*0.6;
+  const g=ctx.createLinearGradient(0,yh-H*0.95,0,yh);
+  if(nightMode){ g.addColorStop(0,'#000206'); g.addColorStop(.6,'#000818'); g.addColorStop(1,'#07204a'); }
+  else { g.addColorStop(0,'#0e3680'); g.addColorStop(.4,'#2d6cc0'); g.addColorStop(.78,'#7fb0e0'); g.addColorStop(1,'#bcd4ea'); }
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  if(nightMode){ // étoiles fixes dans le repère monde
+    for(let q=0;q<160;q++){
+      const a=hash2(q,1)*Math.PI*2, e=0.08+hash2(q,2)*1.3;
+      const sp=proj(camX+Math.cos(a)*Math.cos(e)*1e5,camY+Math.sin(e)*1e5,camZ+Math.sin(a)*Math.cos(e)*1e5);
+      if(!sp) continue; const b=0.4+0.5*hash2(q,3)+0.1*Math.sin(performance.now()/400+q);
+      ctx.fillStyle=`rgba(255,255,255,${b.toFixed(2)})`; ctx.fillRect(sp[0],sp[1],1.4,1.4);
+    }
+    return;
+  }
+  // halo chaud côté soleil (diffusion de Mie)
+  const sh=proj(camX+0.55*1e6,camY,camZ+0.8*1e6);
+  if(sh){ ctx.save(); ctx.translate(sh[0],yh); ctx.scale(1,0.38);
+    const rg=ctx.createRadialGradient(0,0,0,0,0,W*0.95);
+    rg.addColorStop(0,'rgba(255,200,130,0.65)'); rg.addColorStop(0.35,'rgba(255,190,130,0.25)'); rg.addColorStop(1,'rgba(255,190,130,0)');
+    ctx.fillStyle=rg; ctx.fillRect(-W*1.2,-H*2,W*2.4,H*4); ctx.restore(); }
+  // panorama de cirrus (tuilé en azimut)
+  if(!skyTex) makeSkyTex();
+  const vy=Math.atan2(dx,dz), hfov=2*Math.atan(W/2/FOV), TW2=skyTex.width, srcW=TW2*hfov/(Math.PI*2);
+  let sx=((vy/(Math.PI*2))+1)*TW2-srcW/2; sx=((sx%TW2)+TW2)%TW2;
+  const bh=H*0.42, by=yh-bh;
+  ctx.globalAlpha=0.8;
+  if(sx+srcW<=TW2) ctx.drawImage(skyTex,sx,0,srcW,skyTex.height,0,by,W,bh);
+  else { const w1=TW2-sx, k1=w1/srcW*W; ctx.drawImage(skyTex,sx,0,w1,skyTex.height,0,by,k1,bh); ctx.drawImage(skyTex,0,0,srcW-w1,skyTex.height,k1,by,W-k1,bh); }
+  ctx.globalAlpha=1;
+}
+// Post-traitement : flou de mouvement, contraste, bloom, rayons volumétriques, étalonnage, vignette, grain
+const FXL={lvl:2,ema:0.016,n:0,lock:false};
+let mbCv=null,mbCx=null,blCv=null,blCx=null,grainPat=null,hasPrev=false;
+function fxInit(){
+  mbCv=document.createElement('canvas'); mbCv.width=cv.width; mbCv.height=cv.height; mbCx=mbCv.getContext('2d');
+  blCv=document.createElement('canvas'); blCv.width=Math.max(8,cv.width>>3); blCv.height=Math.max(8,cv.height>>3); blCx=blCv.getContext('2d');
+  const t=document.createElement('canvas'); t.width=t.height=128; const tx=t.getContext('2d'), im=tx.createImageData(128,128);
+  for(let i=0;i<128*128;i++){ const v=(Math.random()*255)|0; im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v; im.data[i*4+3]=255; }
+  tx.putImageData(im,0,0); grainPat=ctx.createPattern(t,'repeat'); hasPrev=false;
+}
+function postFX(){
+  const L=FXL.lvl; if(L<=0) return;
+  const W=cv.width,H=cv.height;
+  // flou de mouvement : persistance de l'image précédente selon la vitesse angulaire
+  const ang=Math.abs(yawRateS)*1.6+Math.abs(rollVel)*0.3+Math.abs(pitchVel)*0.6+(rolling?Math.hypot(vx,vz)*0.004:0);
+  const mb=Math.min(0.3,ang*0.45);
+  if(hasPrev&&mb>0.03){ ctx.globalAlpha=mb; ctx.drawImage(mbCv,0,0); ctx.globalAlpha=1; }
+  mbCx.drawImage(cv,0,0); hasPrev=true;
+  // contraste (courbe en S)
+  ctx.globalCompositeOperation='overlay'; ctx.globalAlpha=0.22; ctx.drawImage(mbCv,0,0); ctx.globalAlpha=1;
+  if(L>=2){
+    // bloom : copie réduite, floutée par le sur-échantillonnage, ajoutée en 'screen'
+    blCx.drawImage(cv,0,0,blCv.width,blCv.height);
+    ctx.globalCompositeOperation='screen'; ctx.globalAlpha=nightMode?0.42:0.2; ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(blCv,0,0,W,H); ctx.globalAlpha=1;
+    // lumière volumétrique (rayons crépusculaires)
+    if(!nightMode){
+      const sp=proj(camX+0.55*30000,camY+0.22*30000,camZ+0.8*30000);
+      if(sp&&sp[0]>-W*0.4&&sp[0]<W*1.4&&sp[1]>-H*0.5&&sp[1]<H*1.1){
+        const inten=Math.max(0,1-Math.hypot(sp[0]-W/2,sp[1]-H*0.45)/(W*1.1))*0.1;
+        if(inten>0.01){
+          ctx.globalCompositeOperation='lighter';
+          const t=performance.now()/4000;
+          for(let i=0;i<16;i++){
+            const a=i/16*Math.PI*2+hash2(i,4)*0.3+Math.sin(t+i)*0.03, w=0.025+hash2(i,5)*0.04, len=W*1.5;
+            const ex=sp[0]+Math.cos(a)*len, ey=sp[1]+Math.sin(a)*len;
+            const gr=ctx.createLinearGradient(sp[0],sp[1],ex,ey);
+            gr.addColorStop(0,`rgba(255,226,160,${(inten*(0.5+hash2(i,6)*0.5)).toFixed(3)})`); gr.addColorStop(1,'rgba(255,226,160,0)');
+            ctx.fillStyle=gr; ctx.beginPath(); ctx.moveTo(sp[0],sp[1]);
+            ctx.lineTo(sp[0]+Math.cos(a-w)*len,sp[1]+Math.sin(a-w)*len); ctx.lineTo(sp[0]+Math.cos(a+w)*len,sp[1]+Math.sin(a+w)*len); ctx.closePath(); ctx.fill();
+          }
+        }
+      }
+    }
+  }
+  // étalonnage : teintes froides en haut / chaudes en bas, ou bleu nuit
+  ctx.globalCompositeOperation='soft-light';
+  const gg=ctx.createLinearGradient(0,0,0,H);
+  if(nightMode){ gg.addColorStop(0,'rgba(20,50,170,0.32)'); gg.addColorStop(1,'rgba(30,80,170,0.18)'); }
+  else { gg.addColorStop(0,'rgba(90,130,235,0.22)'); gg.addColorStop(0.55,'rgba(255,255,255,0)'); gg.addColorStop(1,'rgba(255,170,95,0.24)'); }
+  ctx.fillStyle=gg; ctx.fillRect(0,0,W,H);
+  ctx.globalCompositeOperation='source-over';
+  // vignette
+  const vg=ctx.createRadialGradient(W/2,H/2,H*0.3,W/2,H/2,Math.hypot(W,H)*0.55);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,`rgba(0,0,12,${nightMode?0.55:0.4})`);
+  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+  // grain de pellicule
+  if(L>=2&&grainPat){
+    ctx.save(); ctx.globalCompositeOperation='overlay'; ctx.globalAlpha=0.07;
+    ctx.translate((Math.random()*128)|0,(Math.random()*128)|0); ctx.fillStyle=grainPat; ctx.fillRect(-128,-128,W+256,H+256); ctx.restore();
+  }
+  ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1;
+}
+
 // Maillage du terrain (calculé une seule fois)
 const TN=40, TS=450, TW=TN*2+1;
 const THG=new Float32Array(TW*TW), TQC=[], TFLAT=[];
 (function(){
   for(let iz=0;iz<TW;iz++) for(let ix=0;ix<TW;ix++) THG[iz*TW+ix]=terrainH((ix-TN)*TS,(iz-TN)*TS);
-  const pal=[[74,128,52],[88,138,56],[104,140,60],[140,134,66],[96,112,50],[70,116,60]];
+  const pal=[[74,128,52],[96,140,58],[150,138,66],[170,150,72],[88,112,50],[66,114,58]];
+  const fbm=(x,z)=>vnoise(x,z)*0.55+vnoise(x*2.3+7,z*2.3+3)*0.3+vnoise(x*5.1+1,z*5.1+9)*0.15;
+  const SUN=[0.55,0.22,0.8];
+  const H=(ix,iz)=>THG[Math.max(0,Math.min(TW-1,iz))*TW+Math.max(0,Math.min(TW-1,ix))];
   for(let iz=0;iz<TW-1;iz++) for(let ix=0;ix<TW-1;ix++){
     const h00=THG[iz*TW+ix],h10=THG[iz*TW+ix+1],h01=THG[(iz+1)*TW+ix],h11=THG[(iz+1)*TW+ix+1];
     const ha=(h00+h10+h01+h11)/4, r=hash2(ix,iz);
+    const n=fbm(ix*0.28,iz*0.28), n2=fbm(ix*0.9+20,iz*0.9+11);      // bruit procédural multi-octaves
+    const field=hash2(Math.floor(ix/2),Math.floor(iz/2));            // parcelles agricoles
     let c;
-    if(ha<1) c=pal[Math.floor(r*pal.length)];
-    else if(ha<100) c=[44+r*14,92+r*12,40+r*6];
-    else if(ha<210) c=[112+r*16,102+r*10,88+r*6];
-    else c=[232,236,244];
-    const dx=((h10+h11)-(h00+h01))/(2*TS), dz=((h01+h11)-(h00+h10))/(2*TS);
-    const l=Math.hypot(dx,1,dz);
-    const k=lightK(-dx/l,1/l,-dz/l)*1.05;
+    if(ha<1){ c=pal[Math.floor(field*pal.length)]; const m=0.78+n*0.5+(n2-0.5)*0.18; c=[c[0]*m,c[1]*m,c[2]*m]; }
+    else if(ha<100){ const m=0.8+n2*0.4; c=[44*m+r*10,92*m+r*8,40*m]; }
+    else if(ha<210){ const m=0.85+n2*0.3; c=[112*m,102*m,88*m]; }
+    else { const m=0.92+n2*0.12; c=[232*m,236*m,244*m]; }
+    // carte de relief : normale du carreau → éclairement par le soleil
+    const gx=(H(ix+1,iz)-H(ix-1,iz)+H(ix+2,iz)-H(ix,iz))/(4*TS), gz=(H(ix,iz+1)-H(ix,iz-1)+H(ix,iz+2)-H(ix,iz))/(4*TS);
+    const l=Math.hypot(gx,1,gz), nx=-gx/l, ny=1/l, nz=-gz/l;
+    const ndl=Math.max(0,nx*SUN[0]+ny*SUN[1]+nz*SUN[2]);
+    let k=0.62+ndl*0.62;
+    // pente raide : roche
+    const slope=Math.hypot(gx,gz);
+    if(slope>0.35&&ha>=1){ const t=Math.min(1,(slope-0.35)*3); c=[c[0]+(118-c[0])*t,c[1]+(112-c[1])*t,c[2]+(104-c[2])*t]; }
+    // occlusion ambiante : creux plus sombres que leurs voisins
+    const avg=(H(ix-1,iz)+H(ix+2,iz)+H(ix,iz-1)+H(ix,iz+2)+H(ix+1,iz-1)+H(ix+1,iz+2)+H(ix-1,iz+1)+H(ix+2,iz+1))/8;
+    const ao=Math.max(0,Math.min(0.3,(avg-ha)*0.0026));
+    k*=1-ao;
     TQC.push([c[0],c[1],c[2],k]);
     TFLAT.push(Math.max(h00,h10,h01,h11)<0.5);
   }
@@ -987,7 +1153,25 @@ function drawTerrain(){
     const P=[];
     for(let i=0;i<18;i++){ const a=i/18*Math.PI*2; P.push([L.x+Math.cos(a)*L.rx,0.04,L.z+Math.sin(a)*L.rz]); }
     const r=projClip(P); if(!r) continue;
-    faces.push({pts:r.pts,col:fogRGB([52,112,170],r.dep,1),depth:9.6e4+r.dep});
+    { // Fresnel : le lac reflète le ciel quand on le regarde en rasant
+      const fr=Math.max(0.12,Math.min(0.85,0.85-camY/Math.max(r.dep,1)*2.4));
+      const wc=nightMode?[10,24,50]:[52+(158-52)*fr,112+(190-112)*fr,170+(222-170)*fr];
+      faces.push({pts:r.pts,col:fogRGB(wc,r.dep,1),depth:9.6e4+r.dep});
+      if(!nightMode){ // reflet du soleil (point de réflexion spéculaire) + scintillement
+        const sl=Math.hypot(0.55,0.8), sx=0.55/sl, sz=0.8/sl, dd=camY*4.4;
+        const gx0=camX+sx*dd, gz0=camZ+sz*dd;
+        if(((gx0-L.x)/L.rx)**2+((gz0-L.z)/L.rz)**2<0.9){
+          const t=performance.now()/260;
+          for(let q=0;q<22;q++){
+            const ox=(hash2(q,3)-0.5)*dd*0.5, oz=(hash2(q,7)-0.5)*dd*0.12+q*dd*0.012;
+            const w2=2+hash2(q,9)*6, x0=gx0+ox+Math.sin(t+q)*2, z0=gz0+oz;
+            if(((x0-L.x)/L.rx)**2+((z0-L.z)/L.rz)**2>1) continue;
+            const gp=projClip([[x0-w2,0.06,z0],[x0+w2,0.06,z0],[x0+w2,0.06,z0+1.2],[x0-w2,0.06,z0+1.2]]);
+            if(gp) faces.push({pts:gp.pts,col:`rgba(255,244,210,${(0.35+0.4*Math.abs(Math.sin(t*1.7+q*2.1))).toFixed(2)})`,depth:9.59e4+gp.dep});
+          }
+        }
+      }
+    }
     { const P2=[]; for(let i=0;i<18;i++){ const a=i/18*Math.PI*2; P2.push([L.x+Math.cos(a)*(L.rx+16),0.03,L.z+Math.sin(a)*(L.rz+16)]); }
       const r2=projClip(P2); if(r2) faces.push({pts:r2.pts,col:fogRGB([190,178,130],r2.dep,1),depth:9.61e4+r2.dep}); }
   }
@@ -1002,6 +1186,7 @@ function drawTerrain(){
     if(h<1.2) continue;
     const bx=p[0], by=p[1];
     const dep=p[2]-90;
+    faces.push({pts:[[bx-w*1.5,by],[bx-w*0.8,by-w*0.35],[bx+w*0.8,by-w*0.35],[bx+w*1.5,by],[bx+w*0.8,by+w*0.35],[bx-w*0.8,by+w*0.35]],col:'rgba(0,10,0,0.3)',depth:dep+3});
     if(t.round){
       const cr=h*0.36, cy=by-h*0.62, cc=[[92,140,60],[74,124,50]][t.c[0]>40?1:0];
       const poly=(ox,oy,R,col,d2)=>{ const P=[]; for(let q=0;q<9;q++){ const a=q/9*Math.PI*2; P.push([bx+ox+Math.cos(a)*R*1.15,cy+oy+Math.sin(a)*R]); } faces.push({pts:P,col,depth:dep+d2}); };
@@ -1027,6 +1212,7 @@ function drawTerrain(){
   for(const b of BUILDINGS){
     const bCol=nightMode?mkCol(220,10,20):mkCol(220,8,42);
     const roofCol=nightMode?mkCol(220,10,28):mkCol(220,8,55);
+    groundPoly([[b.x-b.w/2-6,0.05,b.z-b.d/2-6],[b.x+b.w/2+6,0.05,b.z-b.d/2-6],[b.x+b.w/2+6,0.05,b.z+b.d/2+6],[b.x-b.w/2-6,0.05,b.z+b.d/2+6]],'rgba(0,0,0,0.28)',0);
     box(mMul(mT(b.x,b.h/2,b.z),mI()), b.w, b.h, b.d, bCol);
     box(mMul(mT(b.x,b.h+1,b.z),mI()), b.w+1, 2, b.d+1, roofCol);
     // Bandes de fenêtres
@@ -1413,22 +1599,8 @@ function drawPAPI(){
 // ─── SCENE DRAW ─────────────────────────────────────────────────
 function drawScene(){
   if(gameState!=='flying'&&gameState!=='paused') return;
-  // Sky gradient — coucher de soleil ou nuit
-  const sky=ctx.createLinearGradient(0,0,0,cv.height);
-  if(nightMode){
-    sky.addColorStop(0,'#000005');
-    sky.addColorStop(.6,'#000818');
-    sky.addColorStop(1,'#001030');
-  } else {
-    sky.addColorStop(0,'#0a1628');
-    sky.addColorStop(.45,'#1a4a8a');
-    sky.addColorStop(.78,'#5580c0');
-    sky.addColorStop(1,'#c87040');
-  }
-  ctx.fillStyle=sky;
-  ctx.fillRect(0,0,cv.width,cv.height);
-
   buildView(); // DOIT être avant tout appel à proj()
+  drawSky();
   if(!nightMode){
     const sdx=0.55,sdy=0.22,sdz=0.8;
     const sp=proj(camX+sdx*30000,camY+sdy*30000,camZ+sdz*30000);
@@ -1466,6 +1638,7 @@ function drawScene(){
   const pM=mMul(mMul(mT(px,py+gearLift(chosenPlane,gearFrac),pz),mRY(yaw)),mMul(mRX(pitch),mRZ(roll)));
   drawPlaneShadow();
   drawPlane(pM);
+  drawParts();
 
   // Other planes (static decoration)
   const ap=AIRPORTS[chosenAirport];
@@ -2228,7 +2401,7 @@ function initFlight(){
   }
   gearDown=false; gearFrac=0;
   onGround=false;
-  crashed=false; landed=false; rolling=false; rollT=0; rollSnap=null; rollOff=0;
+  PARTS.length=0; crashed=false; landed=false; rolling=false; rollT=0; rollSnap=null; rollOff=0;
   landSpd=0; landSinkRate=0; landAlign=0;
   // Caméra derrière l'avion (dx/dz = direction de la piste, l'avion vole en sens inverse donc -dx,-dz)
   camYaw=yaw; camTilt=0; orbYaw=0; orbPit=0; orbHold=false;
@@ -2447,6 +2620,7 @@ function update(dt){
     if(gearFrac<0.8) crashed=true; // atterrissage train rentré
     if(crashed){ showResult(); return; }
     rolling=true; rollT=0; rollOff=0; rollSnap={x:px,z:pz,spd:spd};
+    tireSmoke(true);
     return;
   }
 
@@ -2580,11 +2754,17 @@ function loop(now){
   const dt=Math.min((now-lastT)/1000,.05);
   lastT=now;
   if(gameState==='flying'||gameState==='paused'){
+    frameDt=gameState==='paused'?0:dt;
     update(dt);
+    if(gameState==='flying') emitFX();
     drawScene();
+    postFX();
     drawHUD();
+    // qualité adaptative : si l'appareil peine, on coupe des effets
+    FXL.ema=FXL.ema*0.97+dt*0.03; if(++FXL.n%120===0&&!FXL.lock&&FXL.ema>0.032&&FXL.lvl>0){ FXL.lvl--; FXL.ema=0.016; }
   }
 }
+fxInit();
 requestAnimationFrame(loop);
 </script>
 </body>
