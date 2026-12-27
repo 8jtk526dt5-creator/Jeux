@@ -13,6 +13,7 @@ try{var BC=new BroadcastChannel('mesjeux');BC.onmessage=function(e){if(e.data===
 <title>Jojo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Jojo"><meta name="theme-color" content="#0d0718"><meta name="format-detection" content="telephone=no">
 <style>
 /* Layout: arène 16:9 en haut, manette tactile dessous (portrait) ou par-dessus (paysage). Look: manga acide, aplats violet/magenta/jaune, contours épais. */
 :root{
@@ -114,6 +115,7 @@ body.menu #pad{display:none}
 }
 @media (orientation:landscape){
   :root{--u:clamp(48px,13.5vh,90px)}
+  #ultk{min-height:44px}.k{min-height:44px}
   #stage{max-width:none;width:min(100vw,calc(100vh*1.7778))}
   #snd{right:auto;left:50%;transform:translateX(-50%);bottom:8px}
   @supports (height:100dvh){:root{--u:clamp(48px,13.5dvh,90px)}#stage{width:min(100vw,calc(100dvh*1.7778))}}
