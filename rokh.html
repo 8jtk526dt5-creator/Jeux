@@ -47,10 +47,10 @@ canvas{position:fixed;inset:0}
 <a id="home" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ MES JEUX</a>
 <div id="flash"></div><div id="toast"></div><div id="combo"></div>
 <canvas id="map" width="96" height="96"></canvas>
-<div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button></div>
+<div id="sys"><button id="pz" aria-label="Pause">⏸</button><button id="mu" aria-label="Son">🔊</button><button id="fxb" aria-label="Effets" style="font:800 12px system-ui">FX</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="acts"><button data-k="morph">MUTATION</button><button data-k="grab">PRENDRE</button><button data-k="run" id="runb">COURIR</button><button data-k="slam">SÉISME</button><button data-k="jump">SAUT</button><button data-k="punch">POING</button></div>
-<div id="m"><h1>ROKH</h1><small>Version 30</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
+<div id="m"><h1>ROKH</h1><small>Version 31</small><p id="t">Tu es Élie Varen, et Rokh sommeille en toi.<br>MUTATION change de forme. En Rokh, démolis les immeubles et saute de toit en toit. PRENDRE attrape puis lance. MUTATION : 6 formes de plus en plus fortes. Avance contre un mur pour grimper. Glisse un doigt sur l'écran pour tourner la caméra à 360° (pince = zoom, double tape = recentrer). Garde SAUT appuyé pour enchaîner des sauts de plus en plus puissants. La base militaire est au bout de la ville.<br>Joystick : haut/bas pour marcher, gauche/droite pour tourner.</p><div id="news"></div><a id="home2" class="homelink" href="https://shlom.lipski.be/" target="_top">☰ Retour à mes jeux</a><button id="resume" hidden>Reprendre</button><button id="go">Jouer</button></div>
 <script>/*coupe le son quand on quitte la page*/(function(){var L=[],A=window.AudioContext||window.webkitAudioContext;if(A){var P=function(){var c=new (Function.prototype.bind.apply(A,[null].concat([].slice.call(arguments))))();L.push(c);return c};P.prototype=A.prototype;try{window.AudioContext=P;window.webkitAudioContext=P}catch(e){}}
 var Z=0;if(A){var R=A.prototype.resume;A.prototype.resume=function(){if(Z)return Promise.resolve();return R.apply(this,arguments)}}
 function off(){Z=1;L.forEach(function(c){try{c.suspend()}catch(e){}});[].forEach.call(document.querySelectorAll('audio,video'),function(m){try{m.pause()}catch(e){}})}
@@ -76,14 +76,25 @@ cvs.addEventListener('pointermove',e=>{const p=cp.get(e.pointerId);if(!p)return;
 const endp=e=>{const p=cp.get(e.pointerId);if(!p)return;const now=performance.now();if(Math.hypot(p.x-p.sx,p.y-p.sy)<8&&now-p.t<250){if(now-lastTap<350){camOff=0;camPitch=.5;camZoom=1;lastDrag=-9999}lastTap=now}cp.delete(e.pointerId)};
 ['pointerup','pointercancel'].forEach(n=>cvs.addEventListener(n,endp));
 cvs.addEventListener('wheel',e=>{camZoom=clampN(camZoom*(1+e.deltaY*.001),.5,2);e.preventDefault()},{passive:false});
-function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;baseFov=cam.fov=cam.aspect<1?72:55;cam.updateProjectionMatrix()}
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;baseFov=cam.fov=cam.aspect<1?72:55;cam.updateProjectionMatrix();if(window.__fxr)window.__fxr()}
 addEventListener('resize',size);size();
 
 function tex(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T3.CanvasTexture(c);t.wrapS=t.wrapT=T3.RepeatWrapping;t.anisotropy=Math.min(8,ren.capabilities.getMaxAnisotropy());t.encoding=T3.sRGBEncoding;return t}
 function grain(g,w,h,n,a){for(let i=0;i<n;i++){g.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?0:255},${128},${a})`;g.fillRect(Math.random()*w,Math.random()*h,2,2)}}
 
-const sky=new T3.Mesh(new T3.SphereGeometry(400,24,16),new T3.MeshBasicMaterial({side:T3.BackSide,fog:false,map:tex(8,256,g=>{const s=g.createLinearGradient(0,0,0,256);s.addColorStop(0,'#22365e');s.addColorStop(.38,'#7d86ad');s.addColorStop(.5,'#f0b286');s.addColorStop(1,'#c99a7c');g.fillStyle=s;g.fillRect(0,0,8,256)})}));sc.add(sky);
 const sunDir=new T3.Vector3(35,55,20).normalize();
+function vn(x,y,per){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,m=(v)=>per?((v%per)+per)%per:v,h=(a,b)=>{const q=Math.sin(m(a)*127.1+m(b)*311.7)*43758.5453;return q-Math.floor(q)},u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);return h(xi,yi)*(1-u)*(1-v)+h(xi+1,yi)*u*(1-v)+h(xi,yi+1)*(1-u)*v+h(xi+1,yi+1)*u*v}
+function fbm(x,y,o,per){let a=.5,s=0,f=1;for(let i=0;i<o;i++){s+=a*vn(x*f,y*f,per?per*f:0);f*=2;a*=.5}return s}
+function skyHDR(){return tex(512,256,(g,w,h)=>{const im=g.createImageData(w,h),st=[[-.05,201,154,124],[0,240,178,134],[.12,196,168,176],[.35,125,134,173],[.7,60,84,140],[1,30,52,100]],lr=(a,b,t)=>a+(b-a)*t;
+ for(let y=0;y<h;y++){const th=y/h*Math.PI,e=Math.cos(th),sy=Math.sin(th);let k=0;while(k<st.length-2&&e>st[k+1][0])k++;const A=st[k],Bc=st[k+1],tt=Math.max(0,Math.min(1,(e-A[0])/(Bc[0]-A[0])));
+  for(let x=0;x<w;x++){const ph=x/w*Math.PI*2,dx=-Math.cos(ph)*sy,dz=Math.sin(ph)*sy,dt=dx*sunDir.x+e*sunDir.y+dz*sunDir.z,gl=Math.pow(Math.max(dt,0),24)*.5+Math.pow(Math.max(dt,0),500)*2.2,hz=Math.pow(Math.max(dt,0),3)*Math.max(0,1-Math.abs(e)*3)*.3;
+   let r=lr(A[1],Bc[1],tt),gg=lr(A[2],Bc[2],tt),b=lr(A[3],Bc[3],tt);
+   r+=255*(gl*.9+hz);gg+=200*(gl*.8+hz*.6);b+=140*(gl*.6+hz*.2);
+   if(e>.02){const px=dx/(e+.25)*2.2,pz=dz/(e+.25)*2.2,n=fbm(px+3,pz+7,4),c=Math.max(0,Math.min(1,(n-.48)*3.2))*Math.min(1,(e-.02)/.18)*(.85-.35*e),wm=Math.min(1,gl*1.3+hz*2);
+    r=lr(r,lr(250,255,wm),c);gg=lr(gg,lr(232,175,wm),c);b=lr(b,lr(226,120,wm),c)}
+   const i=(y*w+x)*4;im.data[i]=Math.min(255,r);im.data[i+1]=Math.min(255,gg);im.data[i+2]=Math.min(255,b);im.data[i+3]=255}}
+ g.putImageData(im,0,0)})}
+const sky=new T3.Mesh(new T3.SphereGeometry(400,24,16),new T3.MeshBasicMaterial({side:T3.BackSide,fog:false,map:skyHDR()}));sc.add(sky);
 const glowT=tex(128,128,g=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'rgba(255,245,220,1)');r.addColorStop(.12,'rgba(255,225,170,.9)');r.addColorStop(.4,'rgba(255,170,90,.25)');r.addColorStop(1,'rgba(255,150,80,0)');g.fillStyle=r;g.fillRect(0,0,128,128)}),
 sunS=new T3.Sprite(new T3.SpriteMaterial({map:glowT,blending:T3.AdditiveBlending,transparent:true,depthWrite:false,fog:false}));sunS.scale.set(150,150,1);sc.add(sunS);
 const cloudT=tex(256,128,g=>{for(let i=0;i<26;i++){const x=rnd(40,216),y=rnd(40,88),r=rnd(18,42),q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,'rgba(255,240,225,.55)');q.addColorStop(1,'rgba(255,240,225,0)');g.fillStyle=q;g.fillRect(0,0,256,128)}}),clouds=[];
@@ -102,7 +113,12 @@ const gR=tex(512,512,(g,w)=>{g.fillStyle='#d8d8d8';g.fillRect(0,0,w,w);g.fillSty
  for(let k=0;k<16;k++){const q=rp();blotch(g,q[0],q[1],rnd(6,14),'rgba(8,8,10,.35)')}
  for(let k=0;k<7;k++){const q=rp();g.fillStyle=`rgba(${k%2?'70,72,78':'20,20,24'},.22)`;g.fillRect(q[0],q[1],rnd(14,36),rnd(14,30))}
  for(let k=0;k<11;k++){const q=rp(),rx=rnd(10,26);blotch(g,q[0],q[1],rx,'rgba(18,26,40,.4)');blotch(r,q[0],q[1],rx,'rgba(36,36,36,1)')}})();
-const floor=new T3.Mesh(new T3.PlaneGeometry(960,960),new T3.MeshStandardMaterial({map:ground,roughnessMap:gR,roughness:1}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;sc.add(floor);
+(()=>{const g=ground.image.getContext('2d'),r=gR.image.getContext('2d'),W=512,A=g.getImageData(0,0,W,W),Bd=r.getImageData(0,0,W,W);
+ for(let y=0;y<W;y++)for(let x=0;x<W;x++){const n=fbm(x/64,y/64,4,8)-.5,m=fbm(x/16,y/16,3,32)-.5,i=(y*W+x)*4,k=1+n*.34+m*.2,q=1+n*.5+m*.3;A.data[i]=Math.min(255,A.data[i]*k);A.data[i+1]=Math.min(255,A.data[i+1]*k);A.data[i+2]=Math.min(255,A.data[i+2]*k);Bd.data[i]=Bd.data[i+1]=Bd.data[i+2]=Math.max(0,Math.min(255,Bd.data[i]*q))}
+ g.putImageData(A,0,0);r.putImageData(Bd,0,0)})();
+const nzR=tex(128,128,(g,w)=>{const im=g.createImageData(w,w);for(let y=0;y<w;y++)for(let x=0;x<w;x++){const n=.78+.22*(fbm(x/16,y/16,3,8)*2-.5)+(Math.random()-.5)*.08,v=Math.max(0,Math.min(255,n*255)),i=(y*w+x)*4;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}g.putImageData(im,0,0)});nzR.encoding=T3.LinearEncoding;
+const floorMat=new T3.MeshStandardMaterial({map:ground,roughnessMap:gR,roughness:1,bumpMap:ground,bumpScale:1.1});
+const floor=new T3.Mesh(new T3.PlaneGeometry(960,960),floorMat);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;sc.add(floor);
 {const pts=[];for(let i=-20;i<20;i++)for(let j=-20;j<20;j++){const x=i*24,z=j*24;pts.push([x+8.5,z+8.5],[x+8.5,z+16.5],[x+16.5,z+8.5])}
  const pole=new T3.InstancedMesh(new T3.CylinderGeometry(.09,.13,6,6),new T3.MeshStandardMaterial({color:0x2c2e33,roughness:.5,metalness:.6}),pts.length),head=new T3.InstancedMesh(new T3.BoxGeometry(.8,.16,.38),new T3.MeshStandardMaterial({color:0xfff2c4,emissive:0xffcf70,emissiveIntensity:1.6}),pts.length),d=new T3.Object3D();
  pts.forEach((p,i)=>{d.position.set(p[0],3,p[1]);d.updateMatrix();pole.setMatrixAt(i,d.matrix);d.position.set(p[0]+.3,6.05,p[1]);d.updateMatrix();head.setMatrixAt(i,d.matrix)});
@@ -277,7 +293,7 @@ function addScore(n){score+=Math.round(n*mult)}
 function bump(n){combo+=n;comboT=4;mult=Math.min(5,1+Math.floor(combo/6))}
 function toast(m,c){const e=$('toast');e.textContent=m;e.style.color=c||'#fff';e.style.opacity=1;toastT=2.4}
 function dmgFlash(){fl=.9}
-function setQ(l){qlv=l;ren.setPixelRatio([Math.min(devicePixelRatio,1.75),1.25,1,1][l]);ren.setSize(innerWidth,innerHeight);sun.castShadow=l<3;cullD=[190,160,130,110][l]}const lastS={};
+function setQ(l){qlv=l;ren.setPixelRatio([Math.min(devicePixelRatio,1.75),1.25,1,1][l]);ren.setSize(innerWidth,innerHeight);if(window.__fxr)window.__fxr();sun.castShadow=l<3;cullD=[190,160,130,110][l]}const lastS={};
 function noise(d,v){if(!AC||muted)return;const n=Math.floor(AC.sampleRate*d),b=AC.createBuffer(1,n,AC.sampleRate),x=b.getChannelData(0);for(let i=0;i<n;i++)x[i]=(Math.random()*2-1)*(1-i/n);const q=AC.createBufferSource(),g=AC.createGain(),f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=900;g.gain.value=v;q.buffer=b;q.connect(f);f.connect(g);g.connect(AC.destination);q.start()}
 function snd(k){if(!AC||muted)return;const now=performance.now();if(now-(lastS[k]||0)<90)return;lastS[k]=now;
  const c={punch:[170,60,.15,'square',.2],land:[80,30,.35,'sine',.5],jump:[200,420,.18,'triangle',.18],mut:[80,520,.6,'sawtooth',.25],boom:[70,20,.9,'sawtooth',.4],hit:[300,120,.12,'square',.15],crash:[90,30,.6,'sawtooth',.3]}[k],t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
@@ -398,7 +414,7 @@ function build(){
  const trims=[0xd9d2c3,0x6e5a4c,0x3a3f48,0xb9a27c,0x8f9aa6].map(c=>new T3.MeshStandardMaterial({color:c,roughness:.6,metalness:.2})),roofD=new T3.MeshStandardMaterial({color:0x3f3e42,roughness:.9,metalness:.3}),tints=[0xffffff,0xffe4cf,0xd8e6ff,0xe4ffe2,0xfff3c4,0xf2d9ff,0xcfd3da,0xffd2c8],sides={};
  spots.forEach(([x,z],n)=>{
   let w=rnd(8,11.5),h=rnd(10,36)*(Math.random()<.08?1.6:1),d=rnd(8,11.5),f=(n*7+(n>>4))%16,t=(n+(n>>3)*3)%8,key=f+'-'+t;if(((n*5+(n>>2))%5)>=3){w=d=Math.min(w,d)*.9}
-  const side=sides[key]||(sides[key]=new T3.MeshStandardMaterial({map:facades[f],color:tints[t],roughness:f%4===2?.18:.5,metalness:f%4===2?.55:.15,envMapIntensity:1.1,emissiveMap:emT[f],emissive:0xffffff,emissiveIntensity:.7}));
+  const side=sides[key]||(sides[key]=new T3.MeshStandardMaterial({map:facades[f],color:tints[t],roughness:f%4===2?.18:.5,metalness:f%4===2?.55:.15,envMapIntensity:1.1,emissiveMap:emT[f],emissive:0xffffff,emissiveIntensity:.7,roughnessMap:nzR,bumpMap:facades[f],bumpScale:-1.2}));
   const m=mesh(tower(n,w,h,d),[side,trims[n%5],roofD],x,0,z);
   const hp=2+Math.floor(h/10);B.push({m,x,z,w,h,d,hp,fall:0})});
  const add=(m,x,z,w,h,d,hp,o)=>B.push({m,x,z,w,h,d,hp,fall:0,...o});
@@ -666,7 +682,7 @@ function effects(dt){
 }
 function end(win){state='menu';$('resume').hidden=true;if(score>best){best=score;try{localStorage.setItem('rokhBest3d',best)}catch(e){}}$('t').textContent=(win?'Base détruite ! ':'Rokh s\'est rendormi. ')+'Score : '+score+' · Record : '+best;$('go').textContent=win?'Quartier suivant':'Rejouer';if(win)level++;else{level=1;score=0}for(const k in K)K[k]=false;menu.style.display='flex'}
 document.querySelectorAll('.homelink').forEach(a=>{if(location.hostname==='shlom.lipski.be'||location.protocol==='file:'){a.href='index.html';a.target='_self'}});
-const NEWS=['v30 : ville 2,7 fois plus grande (centre-ville et quartiers de maisons), déplacement relatif à la caméra (pousse le joystick là où tu veux aller), caméra qui suit en douceur, champ de vision qui s\'élargit en courant','v29 : humains plus réalistes : hommes et femmes, tailles et corpulences variées, robes, shorts, vestes, lunettes, barbes, casquettes, sacs à dos, doigts, visages détaillés, ombrage naturel','v28 : circulation réaliste : feux tricolores, voitures qui accélèrent, freinent, se suivent, tournent aux carrefours, feux stop','v27 : soleil et nuages, sol avec flaques qui reflètent le ciel, traces de pneus, ombre sous Rokh, poussière en courant','v26 : vitesse de course réduite','v25 : plus d’ailes sur Nova et Ultime, nouvelle 6e forme : Rokh Absolu, sans faille','v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
+const NEWS=['v31 : rendu avancé : relief et bruit sur les murs et le sol, ombres de contact, ciel HDRI, reflets sur la route mouillée, feuilles translucides, poussière en suspension, rayons de soleil, flou de mouvement, étalonnage (bouton FX pour couper)','v30 : ville 2,7 fois plus grande (centre-ville et quartiers de maisons), déplacement relatif à la caméra (pousse le joystick là où tu veux aller), caméra qui suit en douceur, champ de vision qui s\'élargit en courant','v29 : humains plus réalistes : hommes et femmes, tailles et corpulences variées, robes, shorts, vestes, lunettes, barbes, casquettes, sacs à dos, doigts, visages détaillés, ombrage naturel','v28 : circulation réaliste : feux tricolores, voitures qui accélèrent, freinent, se suivent, tournent aux carrefours, feux stop','v27 : soleil et nuages, sol avec flaques qui reflètent le ciel, traces de pneus, ombre sous Rokh, poussière en courant','v26 : vitesse de course réduite','v25 : plus d’ailes sur Nova et Ultime, nouvelle 6e forme : Rokh Absolu, sans faille','v24 : 6 monstres modelés (griffe, traqueurs, scorpion, golem, harpies, béhémoth), tu peux les porter et les lancer, ils restent au sol 2 à 4 s','v23 : bouton JOUER géant, lumineux et placé en haut du menu','v22 : plus aucun civil ni voiture dans la base militaire','v21 : course beaucoup plus rapide (x1,6)','v20 : base militaire énorme (300 x 190) : hangars, casernes, tour de commandement, héliports, 8 miradors','v19 : personnages modélisés (visage, muscles, mains, uniformes), monstre avec mâchoire, dents, souffle','v18 : plus la forme est forte, plus tu détruis facilement','v17 : arbres solides, collisions complètes','v16 : fenêtres éclairées, lampadaires, trottoirs, voitures détaillées, passants variés','v15 : caméra libre à 360°, zoom, anti-obstacles','v14 : combos, alertes, qualité auto, caméra dynamique','v13 : bouton retour à mes jeux partout','v12 : sons, minicarte, pause, record','v11 : animations plus réalistes','v10 : 5 formes de mutation, collisions corrigées'];
 $('news').innerHTML='<b>Dernières améliorations</b><br>'+NEWS.join('<br>');
 let best=0;try{best=+localStorage.getItem('rokhBest3d')||0}catch(e){}
 function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
@@ -705,6 +721,92 @@ function pose(){
  lava.emissiveIntensity=P.rage>=100?2+Math.sin(T*12):1.3;nova.emissiveIntensity=2+Math.sin(T*5)*.5;
  if(P.climb){const c=Math.sin(P.y*1.6);torso.rotation.set(-.05,0,0);head.rotation.x=-.5;arms.forEach((a,i)=>{a.rotation.x=-2.5+(i?c:-c)*.55;a.userData.f.rotation.x=-.4});legs.forEach((l,i)=>{l.rotation.x=-.8+(i?-c:c)*.5;l.userData.k.rotation.x=1.3})}
 }
+/* ===== v31 : rendu avancé (bruit, relief, AO, ciel HDRI, reflets plan, translucidité, particules, rayons, flou, étalonnage) ===== */
+const FX={on:true,dead:false,rt:null,rr:null,t:0,cal:8,py:0,pp:0,uRefl:{value:null},uTM:{value:new T3.Matrix4()},uRS:{value:0},uSV:{value:new T3.Vector3(0,1,0)},ao:null,aoB:null,motes:null};
+try{if(localStorage.getItem('rokhfx')==='0')FX.on=false}catch(e){}
+if(/[?&]fx=0/.test(location.search))FX.on=false;
+const postU={tD:{value:null},uSun:{value:new T3.Vector3(.5,.5,0)},uVel:{value:new T3.Vector2()},uZoom:{value:0},uT:{value:0},uRes:{value:new T3.Vector2(1,1)}};
+const postMat=new T3.ShaderMaterial({uniforms:postU,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+fragmentShader:`precision highp float;uniform sampler2D tD;uniform vec3 uSun;uniform vec2 uVel,uRes;uniform float uZoom,uT;varying vec2 vUv;
+float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec2 uv=vUv,ct=uv-.5;vec3 c=vec3(0.);
+ for(int i=0;i<7;i++){float k=float(i)/6.-.5;c+=texture2D(tD,clamp(uv+uVel*k+ct*uZoom*k,.001,.999)).rgb;}
+ c/=7.;
+ vec3 rs=vec3(0.);
+ if(uSun.z>.01){vec2 dl=(uSun.xy-uv)*.07;vec2 p=uv;float wt=1.;
+  for(int i=0;i<12;i++){p+=dl;vec3 s=texture2D(tD,clamp(p,.001,.999)).rgb;float l=max(0.,dot(s,vec3(.3,.5,.2))-.8);rs+=s*l*wt;wt*=.9;}
+  rs*=uSun.z*.8*(1.-smoothstep(.15,1.1,length(uSun.xy-uv)));}
+ c+=rs*vec3(1.,.82,.55);
+ float lum=dot(c,vec3(.299,.587,.114));
+ c=mix(vec3(lum),c,1.1);
+ c=mix(c,c*c*(3.-2.*clamp(c,0.,1.)),.3);
+ c+=vec3(-.01,0.,.016)*(1.-lum)+vec3(.018,.007,-.013)*lum*lum;
+ float vg=smoothstep(1.0,.32,length(ct*vec2(1.,.92)*1.4));c*=mix(.74,1.,vg);
+ c+=(hs(uv*uRes+uT)-.5)*.02;
+ gl_FragColor=vec4(c,1.);}`});
+const postScene=new T3.Scene(),postCam=new T3.OrthographicCamera(-1,1,1,-1,0,1),postQ=new T3.Mesh(new T3.PlaneGeometry(2,2),postMat);postQ.frustumCulled=false;postScene.add(postQ);
+function fxResize(){try{const v=ren.getDrawingBufferSize(new T3.Vector2()),w=v.x,h=v.y;
+ if(!FX.rt){const RT=ren.capabilities.isWebGL2&&T3.WebGLMultisampleRenderTarget?T3.WebGLMultisampleRenderTarget:T3.WebGLRenderTarget;FX.rt=new RT(w,h,{minFilter:T3.LinearFilter,magFilter:T3.LinearFilter,format:T3.RGBAFormat});FX.rt.texture.encoding=T3.sRGBEncoding;
+  FX.rr=new T3.WebGLRenderTarget(Math.max(8,w*.4|0),Math.max(8,h*.4|0),{minFilter:T3.LinearFilter,magFilter:T3.LinearFilter,format:T3.RGBAFormat});FX.uRefl.value=FX.rr.texture}
+ else{FX.rt.setSize(w,h);FX.rr.setSize(Math.max(8,w*.4|0),Math.max(8,h*.4|0))}
+ postU.uRes.value.set(w,h)}catch(e){FX.dead=true}}
+window.__fxr=fxResize;fxResize();
+// reflexion plane du sol (route mouillée, flaques)
+const rcam=new T3.PerspectiveCamera(),rN=new T3.Vector3(0,1,0),rA=new T3.Vector3(),rB=new T3.Vector3(),rV=new T3.Vector3(),rT=new T3.Vector3(),rQ=new T3.Matrix4();
+function fxReflect(){rA.set(0,0,0);rB.setFromMatrixPosition(cam.matrixWorld);rQ.extractRotation(cam.matrixWorld);
+ rV.subVectors(rA,rB).reflect(rN).negate().add(rA);rT.set(0,0,-1).applyMatrix4(rQ).add(rB);rT.subVectors(rA,rT).reflect(rN).negate().add(rA);
+ rcam.position.copy(rV);rcam.up.set(0,1,0).applyMatrix4(rQ).reflect(rN);rcam.lookAt(rT);rcam.near=cam.near;rcam.far=cam.far;rcam.projectionMatrix.copy(cam.projectionMatrix);rcam.updateMatrixWorld();
+ const M=FX.uTM.value;M.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);M.multiply(rcam.projectionMatrix);M.multiply(rcam.matrixWorldInverse);
+ const sa=ren.shadowMap.autoUpdate,cv=cs.visible;floor.visible=false;cs.visible=false;ren.shadowMap.autoUpdate=false;
+ ren.setRenderTarget(FX.rr);ren.render(sc,rcam);ren.setRenderTarget(null);ren.shadowMap.autoUpdate=sa;floor.visible=true;cs.visible=cv}
+floorMat.onBeforeCompile=sh=>{sh.uniforms.tRefl=FX.uRefl;sh.uniforms.uTM=FX.uTM;sh.uniforms.uRS=FX.uRS;
+ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uTM;varying vec4 vRU;').replace('#include <begin_vertex>','#include <begin_vertex>\nvRU=uTM*modelMatrix*vec4(position,1.0);');
+ sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tRefl;uniform float uRS;varying vec4 vRU;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{vec2 ru=vRU.xy/vRU.w+(normal-normalize(vNormal)).xy*.05;float wet=smoothstep(.08,.75,1.-roughnessFactor);float fr=.22+.78*pow(1.-abs(dot(normal,normalize(vViewPosition))),4.);totalEmissiveRadiance+=texture2D(tRefl,clamp(ru,.002,.998)).rgb*wet*fr*uRS;}')};
+// translucidité des feuilles (rétro-éclairage)
+leaf.onBeforeCompile=sh=>{sh.uniforms.uSV=FX.uSV;sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uSV;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{float tb=pow(max(dot(-normalize(vViewPosition),uSV),0.),3.);totalEmissiveRadiance+=diffuseColor.rgb*vec3(.55,.9,.25)*(tb*1.7+.05);}')};
+leaf.needsUpdate=true;
+// occlusion ambiante au pied des bâtiments
+const aoT=tex(128,128,g=>{for(let s=14;s<64;s+=2){g.fillStyle='rgba(0,0,0,'+(.09*(1-(s-14)/50)).toFixed(3)+')';const r=64-s;g.fillRect(r,r,s*2,s*2)}}),aoMat=new T3.MeshBasicMaterial({map:aoT,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});aoT.wrapS=aoT.wrapT=T3.ClampToEdgeWrapping;
+function aoBuild(){FX.aoB=B;if(FX.ao)sc.remove(FX.ao);const L=B.filter(b=>!b.fence&&!b.tree&&b.w>2),g=new T3.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);const m=new T3.InstancedMesh(g,aoMat,Math.max(1,L.length)),o=new T3.Object3D();
+ L.forEach((b,i)=>{o.position.set(b.x,.045,b.z);o.scale.set(b.w*1.7+2,1,b.d*1.7+2);o.updateMatrix();m.setMatrixAt(i,o.matrix)});m.count=L.length;m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;m.renderOrder=1;sc.add(m);FX.ao=m}
+// particules ambiantes (poussière / pollen dans la lumière)
+{const N=260,pos=new Float32Array(N*3);for(let i=0;i<N;i++){pos[i*3]=rnd(-60,60);pos[i*3+1]=rnd(.5,28);pos[i*3+2]=rnd(-60,60)}const g=new T3.BufferGeometry();g.setAttribute('position',new T3.BufferAttribute(pos,3));
+ const pm=new T3.Points(g,new T3.PointsMaterial({map:glowT,size:.8,transparent:true,opacity:.5,depthWrite:false,blending:T3.AdditiveBlending,color:0xffe6b8}));pm.frustumCulled=false;sc.add(pm);FX.motes=pm}
+const fxV=new T3.Vector3(),fxF=new T3.Vector3();
+function fxUpdate(dt){
+ if(FX.aoB!==B)aoBuild();
+ FX.uSV.value.copy(sunDir).transformDirection(cam.matrixWorldInverse);
+ const pa=FX.motes.geometry.attributes.position,a=pa.array,tt=T*.3;
+ for(let i=0;i<a.length;i+=3){a[i]+=Math.sin(tt+i)*.012;a[i+1]+=Math.cos(tt*1.3+i)*.008;a[i+2]+=.02;
+  if(a[i]-P.x>60)a[i]-=120;else if(a[i]-P.x<-60)a[i]+=120;if(a[i+2]-P.z>60)a[i+2]-=120;else if(a[i+2]-P.z<-60)a[i+2]+=120;if(a[i+1]>30)a[i+1]=.5;if(a[i+1]<.3)a[i+1]=28}
+ pa.needsUpdate=true;
+ // flou de mouvement et rayons : calcul à partir du mouvement de la caméra
+ cam.getWorldDirection(fxF);const yw=Math.atan2(fxF.x,fxF.z),pt=Math.asin(Math.max(-1,Math.min(1,fxF.y))),d=Math.max(dt,.008);
+ let dy=Math.atan2(Math.sin(yw-FX.py),Math.cos(yw-FX.py)),dp=pt-FX.pp;FX.py=yw;FX.pp=pt;if(Math.abs(dy)>.5)dy=0;if(Math.abs(dp)>.5)dp=0;
+ const hf=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect),sh=.5;
+ postU.uVel.value.set(Math.max(-.03,Math.min(.03,dy/hf*sh)),Math.max(-.03,Math.min(.03,dp/(cam.fov*Math.PI/180)*sh)));
+ postU.uZoom.value=Math.min(.09,Math.abs(P.v)*.0016+(P.air?Math.min(.03,Math.abs(P.vy)*.0012):0));
+ postU.uT.value=(T*7)%100;
+ fxV.copy(cam.position).addScaledVector(sunDir,800).project(cam);const fw=fxF.dot(sunDir);
+ postU.uSun.value.set(fxV.x*.5+.5,fxV.y*.5+.5,fxV.z<1?Math.max(0,Math.min(1,(fw-.05)*2.2)):0)}
+function fxRender(){
+ const use=FX.on&&!FX.dead&&FX.rt&&qlv<=1;
+ FX.uRS.value=use&&qlv===0&&state==='play'&&!FX.noRefl?.85:0;
+ if(!use){ren.render(sc,cam);return}
+ FX.t++;
+ try{
+  if(FX.uRS.value>0&&FX.t%2===0)fxReflect();
+  ren.setRenderTarget(FX.rt);ren.render(sc,cam);ren.setRenderTarget(null);
+  postU.tD.value=FX.rt.texture;ren.render(postScene,postCam);
+  if(FX.t===4){const bad=m=>{try{const pr=ren.properties.get(m).currentProgram;return !!(pr&&pr.diagnostics&&pr.diagnostics.runnable===false)}catch(e){return false}};
+   if(bad(postMat)){FX.dead=true}
+   if(bad(floorMat)){floorMat.onBeforeCompile=()=>{};floorMat.needsUpdate=true;FX.uRS.value=0;FX.noRefl=true}
+   if(bad(leaf)){leaf.onBeforeCompile=()=>{};leaf.needsUpdate=true}}
+  if(FX.cal&&FX.t===FX.cal){const gl=ren.getContext(),W=gl.drawingBufferWidth,H=gl.drawingBufferHeight,buf=new Uint8Array(4),pts=[[.5,.5],[.3,.3],[.7,.3],[.3,.7],[.7,.7],[.5,.85],[.5,.15]],samp=()=>{let s=0;pts.forEach(q=>{gl.readPixels((W*q[0])|0,(H*q[1])|0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);s+=buf[0]+buf[1]+buf[2]});return s};
+   const sb=samp();ren.render(sc,cam);const sa=samp();
+   if(sa<40)FX.cal=FX.t+30;else{FX.cal=0;if(!(sb>3&&sb>sa*.55&&sb<sa*1.7)){FX.dead=true;toast('Effets désactivés (non compatible)','#fc9')}}}
+ }catch(e){FX.dead=true;ren.setRenderTarget(null);ren.render(sc,cam)}}
+$('fxb').onclick=()=>{FX.on=!FX.on;try{localStorage.setItem('rokhfx',FX.on?'1':'0')}catch(e){}toast(FX.on?'Effets visuels : activés':'Effets visuels : coupés','#9cf')};
 let last=0;
 function loop(t){
  const raw=(t-last)/1000||0,dt=Math.min(.033,raw);last=t;
@@ -729,7 +831,7 @@ function loop(t){
  fl=Math.max(0,fl-dt*4);$('flash').style.opacity=Math.max(fl,state==='play'&&P.hp<30?.25+.15*Math.sin(T*6):0);
  cam.fov+=(baseFov+Math.min(1,Math.abs(P.v)/30)*9+(P.air&&P.form?4:0)-cam.fov)*Math.min(1,dt*4);cam.updateProjectionMatrix();
  if(state==='play'&&raw<.25){qa+=raw;qn++;if(qa>2.5){const fps=qn/qa;qa=qn=0;if(fps<38&&qlv<3){setQ(qlv+1);toast('Qualité ajustée pour plus de fluidité','#9cf')}}}
- minimap();ren.render(sc,cam);requestAnimationFrame(loop);
+ minimap();fxUpdate(dt);fxRender();requestAnimationFrame(loop);
 }
 const mg=$('map').getContext('2d');let mf=0;
 function minimap(){if(++mf%4)return;const S=96,k=.53,cs=Math.cos(P.yaw),sn=Math.sin(P.yaw),X=(x,z)=>S/2+(-(x-P.x)*cs+(z-P.z)*sn)*k,Y=(x,z)=>S/2-((x-P.x)*sn+(z-P.z)*cs)*k;
