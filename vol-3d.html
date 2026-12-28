@@ -488,7 +488,7 @@ function renderFaces(){
       ctx.strokeStyle=f.col;
       ctx.lineWidth=.5;
       ctx.stroke();
-      if(f.tex&&FXL.lvl>0&&typeof DOMMatrix!=='undefined'){ // texture PBR (albédo × normales × AO × rugosité cuits) en overlay
+      if(f.tex&&FXL.lvl>(MOBILE?1:0)&&typeof DOMMatrix!=='undefined'){ // texture PBR (albédo × normales × AO × rugosité cuits) en overlay
         const sc=Math.min(3,(FOV/f.td)*PBR_U[f.tex]/128);
         if(sc>0.1){
           const pat=pbrPattern(f.tex);
@@ -1058,7 +1058,8 @@ function drawSky(){
   ctx.globalAlpha=1;
 }
 // Post-traitement : flou de mouvement, contraste, bloom, rayons volumétriques, étalonnage, vignette, grain
-const FXL={lvl:2,ema:0.016,n:0,lock:false,grade:0};
+const MOBILE=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
+const FXL={lvl:MOBILE?1:2,ema:0.016,n:0,lock:false,grade:0};
 try{ const g0=+localStorage.getItem('vol3d_grade'); if(g0>=0&&g0<5) FXL.grade=g0; }catch(e){}
 const GRADES=[
  {name:'Naturel',
@@ -1171,7 +1172,7 @@ function postFX(){
 }
 
 // ── Atlas de sprites d'arbres (instances) : 4 modèles × niveaux de brume, jour et nuit ──
-const TREE_LV=6; const _treeSpr={};
+const TREE_R2=(MOBILE?2000:3000)**2; const TREE_LV=6; const _treeSpr={};
 function treeSprites(){
   const key=nightMode?1:0; if(_treeSpr[key]) return _treeSpr[key];
   const F=nightMode?[0,10,30]:[158,190,222];
@@ -1286,7 +1287,7 @@ function drawTerrain(){
       const r=projClip([[wx,THG[iz*TW+ix],wz],[wx+TS,THG[iz*TW+ix+1],wz],[wx+TS,THG[(iz+1)*TW+ix+1],wz+TS],[wx,THG[(iz+1)*TW+ix],wz+TS]]);
       if(!r) continue; pts=r.pts; dep=r.dep;
     }
-    if(dep>11500) continue;
+    if(dep>(MOBILE?8500:11500)) continue;
     faces.push({pts,col:fogRGB(qc,dep,qc[3]),depth:(TFLAT[qi]?1e5:0)+dep});
   }
 
@@ -1322,7 +1323,7 @@ function drawTerrain(){
   const TS_=treeSprites();
   for(const t of TREES){
     const ddx=t.x-camX, ddz=t.z-camZ;
-    if(ddx*ddx+ddz*ddz>3000*3000) continue;
+    if(ddx*ddx+ddz*ddz>TREE_R2) continue;
     const p=proj(t.x,t.y,t.z); if(!p) continue;
     const h=t.h*FOV/p[2];
     if(h<1.2) continue;
@@ -1813,9 +1814,16 @@ function drawScene(){
 }
 
 // ─── HUD ────────────────────────────────────────────────────────
+let HUDK=1;
 function drawHUD(){
-  const W=hc.width, H=hc.height;
-  hx.clearRect(0,0,W,H);
+  HUDK=Math.max(.6,Math.min(1,Math.min(hc.height/520,hc.width/760)));
+  hx.setTransform(1,0,0,1,0,0); hx.clearRect(0,0,hc.width,hc.height);
+  hx.setTransform(HUDK,0,0,HUDK,0,0);
+  drawHUD0();
+  hx.setTransform(1,0,0,1,0,0);
+}
+function drawHUD0(){
+  const W=hc.width/HUDK, H=hc.height/HUDK;
   if(gameState!=='flying') return;
 
   const spd=Math.sqrt(vx*vx+vy*vy+vz*vz);
@@ -1841,14 +1849,14 @@ function drawHUD(){
   hx.fillStyle='#000c'; hx.fillRect(0,0,W,62);
   // Destination + distance
   hx.font='bold 14px Arial'; hx.textAlign='left'; hx.fillStyle='#7cf';
-  hx.fillText('✈ '+ap.name,12,20);
+  const TX=(HUDK<1?96:12); hx.fillText('✈ '+ap.name,TX,20);
   hx.fillStyle='#fff'; hx.font='13px Arial';
-  hx.fillText(distKm+' km',12,38);
+  hx.fillText(distKm+' km',TX,38);
   // Vref speed pill
   const vrefCol=vrefOk?'#4f4':kph<approachSpd-20?'#f44':'#fa0';
-  hx.fillStyle=vrefCol+'30'; hx.fillRect(10,42,110,16);
+  hx.fillStyle=vrefCol+'30'; hx.fillRect(TX-2,42,110,16);
   hx.fillStyle=vrefCol; hx.font='bold 11px Arial';
-  hx.fillText('Vref '+approachSpd+' km/h',14,54);
+  hx.fillText('Vref '+approachSpd+' km/h',TX+2,54);
 
   // Phase de vol (centre haut)
   let phase,phaseCol;
@@ -2215,7 +2223,7 @@ function drawHUD(){
   }
 
   // ── CHECKLIST DE VOL (droite, selon phase) ───────────────────
-  {
+  if(hc.height>=420){
     // Construire la checklist selon la phase
     const checks=[];
     if(py>900||dist>2400){
@@ -2338,12 +2346,14 @@ function setupTouchControls(){
   const mkBtn=(txt,id,extra)=>{
     const b=document.createElement('div');
     b.id='tb_'+id; b.textContent=txt;
+    extra=extra.replace(/left:(\d+)px/,'left:calc($1px + env(safe-area-inset-left,0px))').replace(/right:(\d+)px/,'right:calc($1px + env(safe-area-inset-right,0px))').replace(/top:(\d+)px/,'top:calc($1px + env(safe-area-inset-top,0px))');
     b.style.cssText=`position:fixed;background:#002a44cc;border:1.5px solid #4af;border-radius:10px;
       color:#fff;font-weight:700;font-size:.85em;text-align:center;user-select:none;
       -webkit-user-select:none;touch-action:none;
       pointer-events:all;display:flex;align-items:center;justify-content:center;${extra}`;
     return b;
   };
+  const SMALL=H<460;
   const exitBtn = mkBtn('✕ Menu','exit', 'left:8px;top:8px;width:76px;height:44px;font-size:.9em;border-color:#f66;background:#400a;');
   const planeBtn = mkBtn('✈ Avion','plane', 'left:8px;top:58px;width:76px;height:40px;font-size:.82em;border-color:#fa4;background:#3a2a05cc;');
   const gradeBtn = mkBtn('🎨 Look','grade', 'left:8px;top:104px;width:76px;height:36px;font-size:.78em;border-color:#c8f;background:#2a0a44cc;');
@@ -2351,6 +2361,10 @@ function setupTouchControls(){
   const flapsUp = mkBtn('FL +', 'fu',   'right:92px;top:8px;width:56px;height:44px;');
   const flapsDn = mkBtn('FL -', 'fd',   'right:156px;top:8px;width:56px;height:44px;');
   const autoBtn = mkBtn('AUTO', 'auto', 'right:220px;top:8px;width:64px;height:44px;');
+  if(SMALL){
+    [[exitBtn,8],[planeBtn,46],[gradeBtn,84]].forEach(([b,t])=>{b.style.top=`calc(${t}px + env(safe-area-inset-top,0px))`;b.style.height='32px';b.style.width='68px';b.style.fontSize='.72em';});
+    [gearBtn,flapsUp,flapsDn,autoBtn].forEach(b=>{b.style.height='34px';b.style.fontSize='.72em';});
+  }
 
   // ── Zone gauche : joystick flottant (touche n'importe où) ──
   // Zone invisible qui couvre toute la moitié gauche (sauf top 60px pour les boutons)
@@ -2376,7 +2390,7 @@ function setupTouchControls(){
   const thrH=Math.round(H*0.5), thrW=56;
   const thrTrack=document.createElement('div');
   thrTrack.id='thrTrack';
-  thrTrack.style.cssText=`position:fixed;right:8px;bottom:${Math.round(H*0.06)}px;
+  thrTrack.style.cssText=`position:fixed;right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(${Math.round(H*0.06)}px + env(safe-area-inset-bottom,0px));
     width:${thrW}px;height:${thrH}px;background:rgba(0,20,40,0.6);
     border:1.5px solid #4af;border-radius:${thrW/2}px;pointer-events:all;touch-action:none;`;
   const thrFill=document.createElement('div');
@@ -2905,8 +2919,15 @@ function showControls(){
 }
 
 // ─── MAIN LOOP ───────────────────────────────────────────────────
+let _rot=null;
+function rotateHint(){
+  const portrait=window.innerHeight>window.innerWidth*1.1 && (gameState==='flying'||gameState==='paused');
+  if(portrait&&!_rot){ _rot=document.createElement('div'); _rot.style.cssText='position:fixed;left:0;right:0;top:40%;text-align:center;z-index:99998;color:#fff;font:bold 16px Arial;background:#000b;padding:14px;pointer-events:none'; _rot.textContent='📱↻ Tournez l’iPhone en mode paysage pour mieux piloter'; document.body.appendChild(_rot); }
+  else if(!portrait&&_rot){ _rot.remove(); _rot=null; }
+}
 function loop(now){
   requestAnimationFrame(loop);
+  rotateHint();
   if(!lastT) lastT=now;
   const dt=Math.min((now-lastT)/1000,.05);
   lastT=now;
