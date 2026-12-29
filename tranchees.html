@@ -47,6 +47,7 @@ a{color:#e5c77a;display:inline-block;margin-top:16px}
  <p id="msg">Un grand champ de bataille, deux lignes de tranchées, un no man's land. Choisis ton camp. Chaque armée a 220 renforts : la première qui n'en a plus perd.</p>
  <div class="row" id="diff"><button data-d="0">Facile</button><button data-d="1" class="on">Normal</button><button data-d="2">Difficile</button></div>
  <div class="row"><button id="fxb">Effets avancés : oui</button></div>
+ <div class="row" id="styles"><button data-s="0">Cinéma</button><button data-s="1">Photo 1918</button><button data-s="2">Naturel</button></div>
  <button class="side" id="us" style="background:#5a5a32">AMÉRICAINS<small>Fusil Springfield, mitraillette, pistolet</small></button>
  <button class="side" id="de" style="background:#47534c">ALLEMANDS<small>Fusil Mauser, mitraillette MP18, pistolet Luger</small></button>
  <button class="side" id="resume" style="background:#6b4a14" hidden>REPRENDRE</button>
@@ -307,6 +308,28 @@ function volume(eye){const w=cv.width>>1,h=cv.height>>1;
  gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,VO.t);gl.uniform1i(U(copyP,'t'),6);
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
 const copyP=prog(QUAD,`in vec2 q;uniform sampler2D t;out vec4 o;void main(){o=texture(t,q);}`);
+
+/* ---------- étalonnage : couleurs de cinéma, vignettage, grain ---------- */
+const gradeP=prog(QUAD,`in vec2 q;uniform sampler2D t;uniform int mode;uniform float time,hp;out vec4 o;${NOI}
+void main(){vec3 c=texture(t,q).rgb;float l=dot(c,vec3(.299,.587,.114));
+if(mode==0){/* cinéma : contraste doux, ombres bleu-vert, lumières chaudes */
+ c=mix(vec3(l),c,.92);c=mix(c,c*c*(3.-2.*c),.38);
+ c+=vec3(-.022,.008,.030)*(1.-smoothstep(0.,.55,l));c*=mix(vec3(1),vec3(1.07,1.01,.90),smoothstep(.35,.9,l));}
+else{/* 1918 : vieille photo sépia */
+ float g=smoothstep(.02,.95,l);g=mix(l,g,.6);c=mix(vec3(g)*vec3(1.12,.97,.74)+vec3(.025,.014,0),c,.10);
+ c*=.96+.06*hs(vec2(floor(time*12.),3.));
+ c-=.16*step(.9985,hs(vec2(floor(q.x*500.),floor(time*9.))));}
+/* blessé : l'image perd ses couleurs */
+c=mix(vec3(dot(c,vec3(.33))),c,clamp(.25+hp*1.6,0.,1.));
+vec2 v=q-.5;c*=1.-dot(v,v)*(mode==1?.9:.55);
+c+=(hs(q*vec2(913.,577.)+fract(time*7.))-.5)*(mode==1?.09:.03);
+o=vec4(c,1);}`);
+let style=0;try{style=+localStorage.getItem('tranchees_style')||0}catch(e){}
+function grade(){if(style===2)return;const B=bloomTargets(cv.width,cv.height);
+ gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE4);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,B.w,B.h);gl.bindTexture(gl.TEXTURE_2D,B.src);gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,B.w,B.h);
+ gl.useProgram(gradeP);gl.uniform1i(U(gradeP,'t'),4);gl.uniform1i(U(gradeP,'mode'),style);gl.uniform1f(U(gradeP,'time'),performance.now()/1000%1000);
+ gl.uniform1f(U(gradeP,'hp'),P&&state!=='menu'?(P.dead?0:P.hp/100):1);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST)}
 
 /* ---------- geometry ---------- */
 function buf(data,target=gl.ARRAY_BUFFER,use=gl.STATIC_DRAW){const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,use);return b}
@@ -593,6 +616,7 @@ function render(){size();
  if(P&&state!=='menu'){viewModel();gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.uniformMatrix4fv(U(boxP,'vp'),false,new Float32Array(proj(1/(baseTh*(P.ads?.8:1)),asp,.03,10)));gl.uniform1f(U(boxP,'fogOn'),0);draw(gun)}
  if(effets)bloom();
+ grade();
  hud()}
 function txt(s,x,y,size,al='left',col='#f3ecd8'){g.font=`700 ${size}px -apple-system,system-ui,sans-serif`;g.textAlign=al;g.fillStyle='#000a';g.fillText(s,x+1,y+1);g.fillStyle=col;g.fillText(s,x,y)}
 const safeTop=(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top);visibility:hidden';document.body.appendChild(d);return()=>d.offsetHeight})();
@@ -631,6 +655,8 @@ function finish(winner){if(state==='menu')return;state='menu';for(const k in key
 $('us').onclick=()=>start(0);$('de').onclick=()=>start(1);$('resume').onclick=()=>{audio();resume()};
 const fxLabel=()=>{$('fxb').textContent='Effets avancés : '+(effets?'oui':'non');$('fxb').className=effets?'on':''};fxLabel();
 $('fxb').onclick=()=>{effets=!effets;fxLabel();try{localStorage.setItem('tranchees_fx',effets?'1':'0')}catch(e){}};
+const styleUI=()=>{for(const c of $('styles').children)c.className=+c.dataset.s===style?'on':''};styleUI();
+for(const b of $('styles').children)b.onclick=()=>{style=+b.dataset.s;styleUI();try{localStorage.setItem('tranchees_style',style)}catch(e){}};
 for(const b of $('diff').children)b.onclick=()=>{diff=+b.dataset.d;for(const c of $('diff').children)c.className=c===b?'on':''};
 let joyId=null,lookId=null,fireId=null,lx=0,ly=0;
 function joyMove(e){const r=$('joy').getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/46,y=(e.clientY-r.top-r.height/2)/46;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}jx=x;jy=-y;$('knob').style.transform=`translate(${x*37}px,${y*37}px)`}
