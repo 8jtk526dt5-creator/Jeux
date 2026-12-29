@@ -46,6 +46,7 @@ a{color:#e5c77a;display:inline-block;margin-top:16px}
  <h1>TRANCHÉES<br>1918</h1>
  <p id="msg">Un grand champ de bataille, deux lignes de tranchées, un no man's land. Choisis ton camp. Chaque armée a 220 renforts : la première qui n'en a plus perd.</p>
  <div class="row" id="diff"><button data-d="0">Facile</button><button data-d="1" class="on">Normal</button><button data-d="2">Difficile</button></div>
+ <div class="row"><button id="fxb">Effets avancés : oui</button></div>
  <button class="side" id="us" style="background:#5a5a32">AMÉRICAINS<small>Fusil Springfield, mitraillette, pistolet</small></button>
  <button class="side" id="de" style="background:#47534c">ALLEMANDS<small>Fusil Mauser, mitraillette MP18, pistolet Luger</small></button>
  <button class="side" id="resume" style="background:#6b4a14" hidden>REPRENDRE</button>
@@ -162,7 +163,7 @@ void main(){float el=pitch+atan(q.y*th),az=yaw-atan(q.x*th*asp);
 vec3 c=mix(vec3(.60,.59,.54),vec3(.34,.40,.47),smoothstep(0.,.55,el));
 vec2 p=vec2(az*5.,el*14.);float cl=no(p*.7)*.6+no(p*1.9)*.3+no(p*5.)*.1;
 c=mix(c,vec3(.72,.70,.66),smoothstep(.45,.75,cl)*smoothstep(.02,.2,el));
-c+=vec3(.25,.17,.06)*pow(max(0.,1.-length(vec2((az-.95)*.8,el-.45))*2.5),2.);o=vec4(c,0);}`);
+c+=vec3(.16,.11,.04)*pow(max(0.,1.-length(vec2((az-.95)*.8,el-.45))*2.5),2.);c+=vec3(1.,.9,.65)*pow(max(0.,1.-length(vec2((az-.95)*.8,el-.45))*11.),1.5)*.5;o=vec4(c,0);}`);
 const U=(p,n)=>gl.getUniformLocation(p,n);
 
 /* ---------- textures PBR générées : albédo+rugosité et normale+occlusion ---------- */
@@ -240,6 +241,72 @@ function reflect(eye){const t=RT;gl.bindFramebuffer(gl.READ_FRAMEBUFFER,t.ms);gl
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,t.tex[0]);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t.tex[1]);
  gl.uniform1i(U(refP,'col'),2);gl.uniform1i(U(refP,'dep'),3);gl.uniformMatrix4fv(U(refP,'vp'),false,VP);gl.uniformMatrix4fv(U(refP,'ivp'),false,inverse(VP));gl.uniform3fv(U(refP,'eye'),eye);gl.uniform1f(U(refP,'time'),performance.now()/1000%1000);
  gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST)}
+
+/* ---------- bloom : les zones très lumineuses débordent en halo ---------- */
+const QUAD=`out vec2 q;void main(){vec2 p=vec2((gl_VertexID<<1&2)*2-1,(gl_VertexID&2)*2-1);q=p*.5+.5;gl_Position=vec4(p,0,1);}`;
+const brightP=prog(QUAD,`in vec2 q;uniform sampler2D t;uniform vec2 px;out vec4 o;
+void main(){vec3 sum=vec3(0);for(int i=0;i<4;i++){vec3 c=texture(t,q+px*(vec2(i&1,i>>1)*2.-1.)).rgb;
+ float m=max(c.r,max(c.g,c.b)),warm=max(c.r-c.b,0.);sum+=c*(smoothstep(.86,1.05,m)*.6+smoothstep(.85,1.,m)*warm*2.);}o=vec4(sum*.25,1);}`);
+const blurP=prog(QUAD,`in vec2 q;uniform sampler2D t;uniform vec2 dir;out vec4 o;
+void main(){vec3 c=texture(t,q).rgb*.227;c+=(texture(t,q+dir*1.385).rgb+texture(t,q-dir*1.385).rgb)*.316;c+=(texture(t,q+dir*3.231).rgb+texture(t,q-dir*3.231).rgb)*.070;o=vec4(c,1);}`);
+const glowP=prog(QUAD,`in vec2 q;uniform sampler2D a,b;out vec4 o;void main(){o=vec4(texture(a,q).rgb*.45+texture(b,q).rgb*.4,1);}`);
+let BL=null;
+function tex2d(w,h,fmt=gl.RGBA8){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,fmt,w,h);
+ for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t}
+function bloomTargets(w,h){if(BL&&BL.w===w&&BL.h===h)return BL;
+ if(BL){gl.deleteTexture(BL.src);for(const l of BL.lv)for(const x of l.p){gl.deleteTexture(x.t);gl.deleteFramebuffer(x.f)}}
+ gl.activeTexture(gl.TEXTURE4);
+ const lv=[4,10].map(d=>{const W_=Math.max(1,w/d|0),H_=Math.max(1,h/d|0);return{w:W_,h:H_,p:[0,1].map(()=>{const t=tex2d(W_,H_),f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})}});
+ return BL={w,h,src:tex2d(w,h,gl.RGB8),lv}}
+function bloom(){const B=bloomTargets(cv.width,cv.height);
+ gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE4);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,B.src);gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,B.w,B.h);
+ const pass=(p,tex,dst,W_,H_)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,dst);gl.viewport(0,0,W_,H_);gl.bindTexture(gl.TEXTURE_2D,tex);gl.drawArrays(gl.TRIANGLES,0,3)};
+ let src=B.src;
+ for(const l of B.lv){const[a,b]=l.p;
+  gl.useProgram(src===B.src?brightP:blurP);
+  if(src===B.src){gl.uniform1i(U(brightP,'t'),4);gl.uniform2f(U(brightP,'px'),1/B.w,1/B.h)}else{gl.uniform1i(U(blurP,'t'),4);gl.uniform2f(U(blurP,'dir'),0,0)}
+  pass(null,src,a.f,l.w,l.h);
+  gl.useProgram(blurP);gl.uniform1i(U(blurP,'t'),4);
+  for(let n=0;n<2;n++){gl.uniform2f(U(blurP,'dir'),1/l.w,0);pass(null,a.t,b.f,l.w,l.h);gl.uniform2f(U(blurP,'dir'),0,1/l.h);pass(null,b.t,a.f,l.w,l.h)}
+  src=a.t}
+ gl.useProgram(glowP);gl.uniform1i(U(glowP,'a'),4);gl.uniform1i(U(glowP,'b'),5);
+ gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,B.lv[1].p[0].t);gl.activeTexture(gl.TEXTURE4);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE_MINUS_DST_COLOR,gl.ONE);/* ajout doux, sans brûler l'image */
+ pass(null,B.lv[0].p[0].t,null,B.w,B.h);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
+
+/* ---------- volumétrique : brume basse traversée par le soleil, rayons dans l'air ---------- */
+const volP=prog(QUAD,`in vec2 q;uniform sampler2D dep;uniform mat4 ivp,vp;uniform vec3 eye;uniform float time,asp;out vec4 o;${NOI}
+const vec3 SD=vec3(-.732,.435,-.524);
+void main(){float z=texture(dep,q).r;vec4 w=ivp*vec4(q*2.-1.,z*2.-1.,1);vec3 d=w.xyz/w.w-eye;float len=length(d);vec3 V=d/len;
+float far=min(len,95.),ds=far/18.,j=hs(gl_FragCoord.xy);
+float mu=dot(V,SD),phase=.35+1.3*pow(max(mu,0.),6.);
+vec3 light=vec3(.50,.52,.53)+vec3(.22,.16,.08)*phase,sum=vec3(0);float tr=1.;
+for(int i=0;i<18;i++){vec3 p=eye+V*(float(i)+j)*ds;
+ /* nappes qui dérivent avec le vent, denses au ras du sol */
+ float n=no(p.xz*.075+vec2(time*.11,time*.04))*.65+no(p.xz*.23-vec2(time*.17,p.y*.8))*.35;
+ float dens=smoothstep(.45,.82,n)*exp(-max(p.y+.4,0.)/1.5)*.06*(1.-.75*smoothstep(48.,75.,abs(p.z)))*smoothstep(2.,9.,(float(i)+j)*ds)+.0012*exp(-max(p.y,0.)/9.);
+ float a=1.-exp(-dens*ds);sum+=tr*a*light;tr*=1.-a;}
+/* rayons : on regarde quelle part du ciel autour du soleil reste dégagée */
+vec4 sc=vp*vec4(eye+SD*100.,1);
+if(sc.w>0.){vec2 sp=sc.xy/sc.w*.5+.5,step_=(sp-q)/24.,uv=q+step_*j;float acc=0.,k=1.;
+ for(int i=0;i<24;i++){vec2 c=clamp(uv,0.,1.);float sky=step(.99999,texture(dep,c).r);
+  acc+=sky*k*max(0.,1.-length((c-sp)*vec2(asp,1))*2.2);k*=.94;uv+=step_;}
+ sum+=vec3(1.,.83,.52)*acc*.016*smoothstep(.2,.8,mu);}
+o=vec4(sum,tr);}`);
+let VO=null;
+function volume(eye){const w=cv.width>>1,h=cv.height>>1;
+ if(!VO||VO.w!==w||VO.h!==h){if(VO){gl.deleteTexture(VO.t);gl.deleteFramebuffer(VO.f)}gl.activeTexture(gl.TEXTURE6);const t=tex2d(w,h),f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);VO={w,h,t,f}}
+ gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,VO.f);gl.viewport(0,0,w,h);gl.useProgram(volP);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,RT.tex[1]);gl.uniform1i(U(volP,'dep'),3);
+ gl.uniformMatrix4fv(U(volP,'vp'),false,VP);gl.uniformMatrix4fv(U(volP,'ivp'),false,inverse(VP));gl.uniform3fv(U(volP,'eye'),eye);gl.uniform1f(U(volP,'time'),performance.now()/1000%1000);gl.uniform1f(U(volP,'asp'),cv.width/cv.height);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+ /* mélange avec l'image : lumière ajoutée + image atténuée */
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(copyP);
+ gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,VO.t);gl.uniform1i(U(copyP,'t'),6);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
+const copyP=prog(QUAD,`in vec2 q;uniform sampler2D t;out vec4 o;void main(){o=texture(t,q);}`);
 
 /* ---------- geometry ---------- */
 function buf(data,target=gl.ARRAY_BUFFER,use=gl.STATIC_DRAW){const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,use);return b}
@@ -500,7 +567,8 @@ function view(e,yaw,pitch,roll){const f=dirOf(yaw,pitch);let r=[Math.cos(yaw),0,
  const c=Math.cos(roll),s=Math.sin(roll);[r,u]=[r.map((v,i)=>v*c+u[i]*s),u.map((v,i)=>v*c-r[i]*s)];
  const d=v=>-(v[0]*e[0]+v[1]*e[1]+v[2]*e[2]);
  return[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,d(r),d(u),(f[0]*e[0]+f[1]*e[1]+f[2]*e[2]),1]}
-let VP,DPR=1,vw=0,vh=0;
+let VP,DPR=1,vw=0,vh=0,effets=true;
+try{effets=localStorage.getItem('tranchees_fx')!=='0'}catch(e){}
 function size(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,1.6);if(w!==vw||h!==vh){vw=w;vh=h;cv.width=w*d|0;cv.height=h*d|0;fx.width=w*d|0;fx.height=h*d|0;DPR=d}}
 function render(){size();
  let eye,yaw,pitch,roll=0;
@@ -521,9 +589,10 @@ function render(){size();
  for(const s of SHELL)box(dyn,s.x,ground(s.x,s.z)+s.t*55,s.z,.25,1.1,.25,METAL);
  gl.useProgram(boxP);gl.uniformMatrix4fv(U(boxP,'vp'),false,VP);gl.uniform3fv(U(boxP,'eye'),eye);gl.uniform1f(U(boxP,'fogOn'),1);
  draw(deco);deco.dirty=false;draw(detail);detail.dirty=false;draw(dyn);
- reflect(eye);gl.useProgram(boxP);
+ if(effets){reflect(eye);volume(eye)}else{gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.res);gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.res);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}gl.useProgram(boxP);
  if(P&&state!=='menu'){viewModel();gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.uniformMatrix4fv(U(boxP,'vp'),false,new Float32Array(proj(1/(baseTh*(P.ads?.8:1)),asp,.03,10)));gl.uniform1f(U(boxP,'fogOn'),0);draw(gun)}
+ if(effets)bloom();
  hud()}
 function txt(s,x,y,size,al='left',col='#f3ecd8'){g.font=`700 ${size}px -apple-system,system-ui,sans-serif`;g.textAlign=al;g.fillStyle='#000a';g.fillText(s,x+1,y+1);g.fillStyle=col;g.fillText(s,x,y)}
 const safeTop=(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top);visibility:hidden';document.body.appendChild(d);return()=>d.offsetHeight})();
@@ -560,6 +629,8 @@ function finish(winner){if(state==='menu')return;state='menu';for(const k in key
  $('msg').textContent=`${winner===side?'VICTOIRE !':'Défaite.'} Les ${winner?'Allemands':'Américains'} tiennent le champ de bataille. Tués : ${P.kills} · Morts : ${P.deaths} · Record : ${best}`;
  $('menu').style.display='block';$('ui').style.display='none';$('resume').hidden=true;if(document.exitPointerLock)document.exitPointerLock()}
 $('us').onclick=()=>start(0);$('de').onclick=()=>start(1);$('resume').onclick=()=>{audio();resume()};
+const fxLabel=()=>{$('fxb').textContent='Effets avancés : '+(effets?'oui':'non');$('fxb').className=effets?'on':''};fxLabel();
+$('fxb').onclick=()=>{effets=!effets;fxLabel();try{localStorage.setItem('tranchees_fx',effets?'1':'0')}catch(e){}};
 for(const b of $('diff').children)b.onclick=()=>{diff=+b.dataset.d;for(const c of $('diff').children)c.className=c===b?'on':''};
 let joyId=null,lookId=null,fireId=null,lx=0,ly=0;
 function joyMove(e){const r=$('joy').getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/46,y=(e.clientY-r.top-r.height/2)/46;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}jx=x;jy=-y;$('knob').style.transform=`translate(${x*37}px,${y*37}px)`}
