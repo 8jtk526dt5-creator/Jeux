@@ -44,7 +44,7 @@ a{color:#e5c77a;display:inline-block;margin-top:16px}
 </div>
 <div class="m" id="menu">
  <h1>TRANCHÉES<br>1918</h1>
- <p id="msg">Un grand champ de bataille, deux lignes de tranchées, un no man's land. Choisis ton camp. Chaque armée a 150 renforts : la première qui n'en a plus perd.</p>
+ <p id="msg">Un grand champ de bataille, deux lignes de tranchées, un no man's land. Choisis ton camp. Chaque armée a 220 renforts : la première qui n'en a plus perd.</p>
  <div class="row" id="diff"><button data-d="0">Facile</button><button data-d="1" class="on">Normal</button><button data-d="2">Difficile</button></div>
  <button class="side" id="us" style="background:#5a5a32">AMÉRICAINS<small>Fusil Springfield, mitraillette, pistolet</small></button>
  <button class="side" id="de" style="background:#47534c">ALLEMANDS<small>Fusil Mauser, mitraillette MP18, pistolet Luger</small></button>
@@ -73,8 +73,11 @@ const CR=[];for(let i=0;i<190;i++)CR.push([sr()*230-115,(sr()*2-1)*(i<150?56:150
 function ramp(d,half,w){return clamp((half+w-d)/w,0,1)}
 function baseHeight(x,z){
  let h=(noise(x/22,z/22)-.5)*1.6+(noise(x/5,z/5)-.5)*.35;
+ /* terrain aplani près des tranchées pour voir par-dessus le parapet */
+ h*=clamp((Math.min(Math.abs(Math.abs(z)-68),Math.abs(Math.abs(z)-104))-5)/6,.12,1);
  for(const c of CR){const dx=x-c[0],dz=z-c[1];if(Math.abs(dx)>c[2]*1.6||Math.abs(dz)>c[2]*1.6)continue;
-  const d=Math.hypot(dx,dz)/c[2];if(d<1)h-=(1-d*d)*c[2]*.3;else if(d<1.6)h+=Math.sin((d-1)/.6*Math.PI)*c[2]*.07}
+  const d=Math.hypot(dx,dz)/c[2];if(Math.abs(Math.abs(z)-68)<8)continue;
+  if(d<1)h-=(1-d*d)*c[2]*.3;else if(d<1.6)h+=Math.sin((d-1)/.6*Math.PI)*c[2]*.07}
  let cut=0,berm=0;
  for(const [b,s] of LINES){if(Math.abs(z-b)>10||Math.abs(x)>112)continue;const u=(z-lineZ(b,x))*s;
   let k;if(u>.4)k=1.15*ramp(u,1.6,.6);else k=1.85*ramp(-u,1.3,.8);
@@ -152,7 +155,7 @@ function box(B,x,y,z,sx,sy,sz,c,ry=0,rx=0,rz=0){if(B.n>=B.max)return;const d=B.d
 function draw(B){if(!B.n)return;gl.bindVertexArray(B.vao);if(B.dirty){gl.bindBuffer(gl.ARRAY_BUFFER,B.b);gl.bufferSubData(gl.ARRAY_BUFFER,0,B.data,0,B.n*19)}gl.drawArraysInstanced(gl.TRIANGLES,0,36,B.n)}
 
 /* ---------- décor ---------- */
-const deco=batch(14000),dyn=batch(5000),gun=batch(80);
+const deco=batch(14000),dyn=batch(7000),gun=batch(80),detail=batch(11000);
 const OB=[];/* obstacles solides [x0,y0,z0,x1,y1,z1] */
 const solid=(x,y,z,sx,sy,sz,c)=>{box(deco,x,y,z,sx,sy,sz,c);OB.push([x-sx/2,y-sy/2,z-sz/2,x+sx/2,y+sy/2,z+sz/2])};
 const sand=()=>{const v=rnd(.06,-.06);return[.52+v,.45+v,.29+v]},wood=[.27,.19,.11],iron=[.16,.14,.12],stone=[.45,.42,.37];
@@ -186,6 +189,16 @@ for(const s of[1,-1]){for(let i=0;i<9;i++){const x=-80+i*20+rnd(5,-5),z=s*(152+r
  if(s>0){for(let i=0;i<7;i++)box(deco,6.1,y+5.75-i*.16,s*150,2.1,.16,.05,i%2?[.9,.9,.86]:[.65,.12,.1]);box(deco,5.55,y+5.52,s*150,1,.65,.08,[.1,.14,.38])}
  else[[.07,.07,.07],[.92,.91,.87],[.65,.1,.08]].forEach((c,i)=>box(deco,6.1,y+5.65-i*.4,s*150,2.1,.4,.05,c))}
 
+const UNI_H=[[.30,.31,.17],[.22,.27,.23]];
+/* petits détails du sol, tous dessinés en un seul appel (instancing) */
+for(let n=0;n<40000&&detail.n<10980;n++){const x=rnd(116,-116),z=rnd(160,-160),y=ground(x,z),k=Math.random(),rear=Math.abs(z)>52;
+ if(y<-.3&&Math.abs(z)>56){if(k<.3)box(detail,x,y+.05,z,rnd(.22,.08),rnd(.12,.05),rnd(.2,.08),[.3,.23,.15],rnd(6),rnd(.5));continue}
+ if(rear&&k<.62){const v=rnd(.07,-.05),c=[.33+v,.36+v,.17+v*.5];for(let i=0;i<3;i++)box(detail,x+rnd(.18,-.18),y+.13,z+rnd(.18,-.18),.035,rnd(.4,.18),.012,c,rnd(6),rnd(.45,-.45),rnd(.45,-.45))}
+ else if(k<.88){const a=rnd(.22,.05),v=rnd(.08,-.08);box(detail,x,y+a*.25,z,a,a*.6,a*rnd(1.4,.7),[.36+v,.31+v,.23+v],rnd(6),rnd(.6),rnd(.6))}
+ else if(k<.95)box(detail,x,y+.04,z,rnd(1.3,.4),.05,.11,[.22,.15,.08],rnd(6),rnd(.2,-.2),rnd(.25,-.25));
+ else if(k<.975)box(detail,x,y+.04,z,.04,.05,.11,[.72,.55,.2],rnd(6));
+ else box(detail,x,y+.1,z,.3,.16,.34,Math.random()<.5?UNI_H[0]:UNI_H[1],rnd(6),rnd(.7,-.7),rnd(.7,-.7))}
+
 /* ---------- son ---------- */
 let AC,noiseBuf;
 function audio(){if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;AC=new C();noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(AC.state!=='running')AC.resume()}
@@ -198,7 +211,7 @@ const WP=[{n:'Fusil',dmg:100,rate:1,mag:5,re:2.2,spread:.004,auto:false,res:60},
  {n:'Mitraillette',dmg:34,rate:.11,mag:32,re:2.6,spread:.028,auto:true,res:160},
  {n:'Pistolet',dmg:45,rate:.28,mag:8,re:1.5,spread:.014,auto:false,res:64}];
 const DIFF=[{aim:.55,dmg:14},{aim:.85,dmg:22},{aim:1.2,dmg:32}];
-let diff=1,state='menu',side=0,SOL=[],P,tickets=[150,150],FXs=[],GR=[],SHELL=[],feed=[],hit=0,hurt=0,hurtA=0,waveT=[14,20],shellT=3,T=0,shake=0,banner='',bannerT=0;
+let diff=1,state='menu',side=0,SOL=[],P,tickets=[220,220],FXs=[],GR=[],SHELL=[],feed=[],hit=0,hurt=0,hurtA=0,waveT=[14,20],shellT=3,T=0,shake=0,banner='',bannerT=0;
 const homeZ=t=>t?-1:1;/* 0 = Américains (sud), 1 = Allemands (nord) */
 function spawn(s,atFront){const t=s.team,h=homeZ(t);
  s.hp=100;s.dead=0;s.tg=null;s.think=rnd(.5);s.cool=rnd(2,.5);s.path=[];s.crouch=false;s.walk=rnd(6);s.attack=false;s.ammo=5;
@@ -213,8 +226,8 @@ function goOver(t){const e=homeZ(1-t);let n=0;
   const x=clamp(s.x+rnd(16,-16),-104,104);
   s.path=[[s.x,lineZ(68*homeZ(t),s.x)+homeZ(1-t)*5],[x,e*40+rnd(8,-8)],[x+rnd(14,-14),lineZ(68*e,x)],[x+rnd(30,-30),lineZ(104*e,x)],[rnd(70,-70),e*140]]}
  if(n){const mine=t===side;banner=mine?'COUP DE SIFFLET : à l\'assaut !':'L\'ennemi sort de ses tranchées !';bannerT=3.5;tone(2300,.5,mine?.12:.05,'sine');setTimeout(()=>tone(2100,.7,mine?.12:.05,'sine'),550)}}
-function start(sd){audio();side=sd;SOL=[];FXs=[];GR=[];SHELL=[];feed=[];tickets=[150,150];waveT=[18,25];T=0;
- for(let t=0;t<2;t++)for(let i=0;i<(t===side?29:30);i++){const s={team:t};spawn(s,i<20);SOL.push(s)}
+function start(sd){audio();side=sd;SOL=[];FXs=[];GR=[];SHELL=[];feed=[];tickets=[220,220];waveT=[18,25];T=0;
+ for(let t=0;t<2;t++)for(let i=0;i<(t===side?44:45);i++){const s={team:t};spawn(s,i<30);SOL.push(s)}
  P={team:side,player:true,kills:0,deaths:0,wi:0,gren:4,yaw:0,pitch:0,vy:0,ads:false,crouch:false,cool:0,re:0,hp:100,kick:0,bob:0};
  respawn();banner='Tiens la ligne, puis traverse !';bannerT=4;resume()}
 function respawn(){const h=homeZ(side),x=rnd(20,-20);
@@ -388,7 +401,7 @@ function render(){size();
  for(const n of GR)box(dyn,n.x,n.y,n.z,.13,.18,.13,[.2,.22,.14],n.t*7,n.t*9);
  for(const s of SHELL)box(dyn,s.x,ground(s.x,s.z)+s.t*55,s.z,.25,1.1,.25,METAL);
  gl.useProgram(boxP);gl.uniformMatrix4fv(U(boxP,'vp'),false,VP);gl.uniform3fv(U(boxP,'eye'),eye);gl.uniform1f(U(boxP,'fogOn'),1);
- draw(deco);deco.dirty=false;draw(dyn);
+ draw(deco);deco.dirty=false;draw(detail);detail.dirty=false;draw(dyn);
  if(P&&state!=='menu'){viewModel();gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.uniformMatrix4fv(U(boxP,'vp'),false,new Float32Array(proj(1/(baseTh*(P.ads?.8:1)),asp,.03,10)));gl.uniform1f(U(boxP,'fogOn'),0);draw(gun)}
  hud()}
