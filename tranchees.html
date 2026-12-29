@@ -95,26 +95,64 @@ function ground(x,z){const fx_=clamp((x+W/2)/S,0,NX-1.001),fz=clamp((z+L/2)/S,0,
 const FOG=`vec3 fogc=vec3(.60,.59,.54);float f=1.-exp(-pow(d*.0062,1.7));c=mix(c,fogc,clamp(f,0.,1.));`;
 function prog(vs,fs){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);return p}
 const NOI=`float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float no(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);}`;
+const PBR=`uniform highp sampler2DArray texA,texN;
+const vec3 SUN=vec3(.543,.760,.380);
+/* BRDF métal/rugosité (GGX, Smith, Fresnel de Schlick) */
+vec3 shade(vec3 alb,vec3 N,vec3 V,float rough,float metal,float ao){
+ alb=pow(alb,vec3(2.2));rough=clamp(rough,.08,1.);
+ vec3 H=normalize(V+SUN);float nl=max(dot(N,SUN),0.),nv=max(dot(N,V),.001),nh=max(dot(N,H),0.),vh=max(dot(V,H),0.);
+ float a2=pow(rough,4.),dn=nh*nh*(a2-1.)+1.,D=a2/(3.14159*dn*dn),k=(rough+1.)*(rough+1.)/8.;
+ float G=nl/(nl*(1.-k)+k)*nv/(nv*(1.-k)+k);
+ vec3 F0=mix(vec3(.04),alb,metal),F=F0+(1.-F0)*pow(1.-vh,5.);
+ vec3 spec=D*G*F/(4.*nl*nv+.001),diff=(1.-F)*(1.-metal)*alb/3.14159;
+ vec3 c=(diff+spec)*vec3(3.6,3.25,2.7)*nl;
+ vec3 sky=vec3(.36,.40,.45),earth=vec3(.16,.12,.08),amb=mix(earth,sky,N.y*.5+.5);
+ vec3 R=reflect(-V,N),env=mix(earth,vec3(.45,.47,.48),smoothstep(-.1,.4,R.y));
+ vec3 Fa=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
+ c+=(alb*(1.-metal)*amb*1.15+env*Fa*(1.-rough*.7))*ao;
+ c=c/(1.+c*.18);return pow(c,vec3(1./2.2));}`;
 const terrP=prog(`layout(location=0)in vec3 p;layout(location=1)in vec3 n;uniform mat4 vp;out vec3 wp,wn;void main(){wp=p;wn=n;gl_Position=vp*vec4(p,1);}`,
-`in vec3 wp,wn;uniform vec3 eye;out vec4 o;${NOI}
-void main(){float a=no(wp.xz*.13),b=no(wp.xz*1.7),e=no(wp.xz*7.+wp.y*3.);
-vec3 c=mix(vec3(.25,.19,.12),vec3(.39,.31,.20),a);
-c=mix(c,vec3(.30,.33,.17),smoothstep(.56,.75,no(wp.xz*.05+9.))*smoothstep(48.,70.,abs(wp.z))*step(-.5,wp.y));
-float wall=1.-smoothstep(.55,.85,wn.y);
-if(wp.y<-.35){float pl=fract(wp.y*3.2);vec3 wood=vec3(.34,.24,.13)*(.75+.35*no(vec2((wp.x+wp.z)*1.3,floor(wp.y*3.2))))*(pl<.08?.45:1.);c=mix(c,wood,wall*step(48.,abs(wp.z)));}
-if(wp.y<-1.6&&wall<.3){float s=fract(wp.x*2.2);c=mix(c,vec3(.30,.22,.12)*(s<.12?.5:1.),step(48.,abs(wp.z))*.85);}
-float wet=smoothstep(.62,.72,no(wp.xz*.22+4.))*step(.93,wn.y)*(1.-step(48.,abs(wp.z)));
-c*=.78+.3*b+.18*e;
-vec3 nn=normalize(wn+vec3(b-.5,0,e-.5)*.35),sun=normalize(vec3(.5,.7,.35));
-c*=.48+.75*max(dot(nn,sun),0.);
-c*=mix(1.,.72,smoothstep(-.3,-1.8,wp.y));
-c=mix(c,vec3(.42,.44,.43),wet*.6);
+`in vec3 wp,wn;uniform vec3 eye;out vec4 o;${NOI}${PBR}
+void main(){vec3 gn=normalize(wn);
+float wall=1.-smoothstep(.55,.85,gn.y),rear=step(48.,abs(wp.z));
+/* projection selon la pente : sol à plat, murs de côté */
+vec2 uv=wp.xz;vec3 T=vec3(1,0,0),B=vec3(0,0,1);
+if(gn.y<.7){if(abs(gn.x)>abs(gn.z)){uv=wp.zy;T=vec3(0,0,1);}else uv=wp.xy;B=vec3(0,1,0);}
+float a=no(wp.xz*.13),mac=no(wp.xz*.7);
+vec3 tint=mix(vec3(.27,.21,.14),vec3(.41,.33,.22),a)*(.85+.3*mac);
+float layer=0.,sc=.45;
+float grass=smoothstep(.56,.75,no(wp.xz*.05+9.))*smoothstep(48.,70.,abs(wp.z))*step(-.5,wp.y)*(1.-wall);
+if(grass>no(wp.xz*3.)){layer=1.;sc=.55;tint=vec3(.31,.35,.18)*(.85+.3*mac);}
+if(rear>.5&&wp.y<-.35&&wall>.5){layer=2.;sc=.6;tint=vec3(.36,.26,.15);}
+if(rear>.5&&wp.y<-1.6&&wall<.3){layer=2.;sc=.6;tint=vec3(.31,.24,.14);uv=wp.zx;T=vec3(0,0,1);B=vec3(1,0,0);}
+vec3 q=vec3(uv*sc,layer);
+vec4 A=texture(texA,q),Nm=texture(texN,q);
+vec3 alb=tint*A.rgb*2.;vec2 bump=Nm.xy*2.-1.;
+float rough=A.a,ao=Nm.a*mix(1.,.6,smoothstep(-.3,-1.8,wp.y));
+/* flaques : surface lisse qui reflète le ciel */
+float wet=smoothstep(.60,.70,no(wp.xz*.22+4.))*step(.93,gn.y)*(1.-rear);
+alb*=1.-wet*.55;rough=mix(rough,.08,wet);bump*=1.-wet*.95;
+vec3 N=normalize(gn+T*bump.x+B*bump.y);
+vec3 c=shade(alb,N,normalize(eye-wp),rough,0.,ao);
 float d=length(wp-eye);${FOG}o=vec4(c,1);}`);
-const boxP=prog(`layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in mat4 m;layout(location=6)in vec3 col;uniform mat4 vp;out vec3 wp,wn,vc;
-void main(){vec4 w=m*vec4(p,1);wp=w.xyz;wn=mat3(m)*(n/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)));vc=col;gl_Position=vp*w;}`,
-`in vec3 wp,wn,vc;uniform vec3 eye;uniform float fogOn;out vec4 o;${NOI}
-void main(){vec3 n=normalize(wn),sun=normalize(vec3(.5,.7,.35));
-vec3 c=vc.r>1.?vc-1.:vc*(.9+.2*no(wp.xz*9.+wp.y*9.))*(.5+.7*max(dot(n,sun),0.)+.08*n.y);
+const boxP=prog(`layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in mat4 m;layout(location=6)in vec3 col;uniform mat4 vp;out vec3 wp,vc,T,B,N;out vec2 uv;flat out float mat;
+void main(){mat4 M=m;mat=m[0].w;M[0].w=0.;vec4 w=M*vec4(p,1);wp=w.xyz;vc=col;
+vec3 sz=vec3(length(m[0].xyz),length(m[1].xyz),length(m[2].xyz)),ax=m[0].xyz/sz.x,ay=m[1].xyz/sz.y,az=m[2].xyz/sz.z,l=p*sz;
+/* coordonnées de texture propres à chaque face : la matière suit l'objet quand il bouge */
+if(abs(n.x)>.5){uv=l.zy;T=az;B=ay;N=ax*n.x;}else if(abs(n.y)>.5){uv=l.xz;T=ax;B=az;N=ay*n.y;}else{uv=l.xy;T=ax;B=ay;N=az*n.z;}
+gl_Position=vp*w;}`,
+`in vec3 wp,vc,T,B,N;in vec2 uv;flat in float mat;uniform vec3 eye;uniform float fogOn;out vec4 o;${NOI}${PBR}
+void main(){vec3 c;
+if(vc.r>1.)c=vc-1.;else{
+ int m=int(mat+.5);/* 0 tissu, 1 métal, 2 bois, 3 sac de sable, 4 pierre, 5 peau */
+ float layer=m==1?5.:m==2?2.:m==3?3.:m==4?4.:6.,sc=m==1?2.:m==2?1.3:m==3?1.6:m==4?.6:m==5?1.:3.;
+ vec3 q=vec3(uv*sc,layer);
+ vec4 A=texture(texA,q),Nm=texture(texN,q);
+ vec3 alb=vc*A.rgb*2.;vec2 bump=(Nm.xy*2.-1.)*(m==5?.15:1.);
+ float rough=m==5?.6:A.a,metal=m==1?.85:0.;
+ if(m==1)alb=max(alb*2.2,vec3(.2));
+ vec3 n=normalize(normalize(N)+normalize(T)*bump.x+normalize(B)*bump.y);
+ c=shade(alb,n,normalize(eye-wp),rough,metal,Nm.a);}
 float d=fogOn*length(wp-eye);${FOG}o=vec4(c,1);}`);
 const skyP=prog(`out vec2 q;void main(){q=vec2((gl_VertexID<<1&2)*2-1,(gl_VertexID&2)*2-1);gl_Position=vec4(q,0,1);}`,
 `in vec2 q;uniform float pitch,yaw,th,asp;out vec4 o;${NOI}
@@ -124,6 +162,37 @@ vec2 p=vec2(az*5.,el*14.);float cl=no(p*.7)*.6+no(p*1.9)*.3+no(p*5.)*.1;
 c=mix(c,vec3(.72,.70,.66),smoothstep(.45,.75,cl)*smoothstep(.02,.2,el));
 c+=vec3(.25,.17,.06)*pow(max(0.,1.-length(vec2((az-.95)*.8,el-.45))*2.5),2.);o=vec4(c,1);}`);
 const U=(p,n)=>gl.getUniformLocation(p,n);
+
+/* ---------- textures PBR générées : albédo+rugosité et normale+occlusion ---------- */
+{const R=256,LAY=7,A=new Uint8Array(R*R*LAY*4),N=new Uint8Array(R*R*LAY*4),h=new Float32Array(R*R);
+ const hs=(i,j,k)=>{const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return v-Math.floor(v)};
+ /* bruit qui se répète sans raccord visible */
+ const vn=(u,v,fu,fv,k)=>{const x=u*fu,y=v*fv,i=Math.floor(x),j=Math.floor(y);let a=x-i,b=y-j;a=a*a*(3-2*a);b=b*b*(3-2*b);
+  const p=(i+1)%fu,q=(j+1)%fv;return(hs(i%fu,j%fv,k)*(1-a)+hs(p,j%fv,k)*a)*(1-b)+(hs(i%fu,q,k)*(1-a)+hs(p,q,k)*a)*b};
+ const fbm=(u,v,f,k)=>vn(u,v,f,f,k)*.55+vn(u,v,f*2,f*2,k+1)*.3+vn(u,v,f*4,f*4,k+2)*.15;
+ const fr=x=>x-Math.floor(x);
+ /* chaque matière renvoie [relief, teinte r, g, b, rugosité] */
+ const MAT=[
+  (u,v)=>{const a=fbm(u,v,6,1),p=vn(u,v,28,28,5),st=p>.72?(p-.72)*3:0,t=.72+.56*a+st*.5;return[a*.8+st+vn(u,v,64,64,9)*.15,t,t,t,.93-.35*clamp((.42-a)*5,0,1)]},
+  (u,v)=>{const a=vn(u,v,64,12,2),b=vn(u,v,12,64,3),c=fbm(u,v,5,4),g=Math.max(a,b),t=.55+.7*g*(.6+.6*c);return[g*.9+c*.3,t*(1+.25*(c-.5)),t,t*.85,.9]},
+  (u,v)=>{const n=Math.floor(v*4),e=fr(v*4),gap=e<.06||e>.96,joint=Math.abs(fr(u+hs(n,0,7))-.5)<.008,w=vn(u,v,4,96,n+3),t=(gap||joint?.35:.7+.5*w+.25*(hs(n,1,2)-.5));
+   const nail=Math.hypot(fr(u+hs(n,0,7))-.45,(e-.5)*.25)<.014;return[gap||joint?0:.6+w*.3+(nail?.3:0),nail?.4:t,nail?.4:t*.97,nail?.42:t*.92,nail?.45:.78]},
+  (u,v)=>{const a=Math.sin(u*R*.62)*Math.sin(v*R*.62),f=fbm(u,v,5,11),fold=vn(u,v,3,9,13),t=.8+.14*a+.35*(f-.5)+.2*(fold-.5);return[a*.12+fold*.8+f*.3,t,t,t,.96]},
+  (u,v)=>{const a=fbm(u,v,7,17),p=vn(u,v,40,40,19),crack=Math.abs(fbm(u,v,4,23)-.5)<.012,t=(crack?.55:.75+.5*a+(p>.7?.2:0));return[crack?0:a+p*.25,t,t,t*.98,.82]},
+  (u,v)=>{const s_=vn(u,v,4,128,29),f=fbm(u,v,4,31),rust=clamp((f-.56)*7,0,1),t=.9+.3*(s_-.5);return[s_*.08+rust*.35*vn(u,v,64,64,33),t*(1+rust*.6),t*(1-rust*.1),t*(1-rust*.45),.32+.2*s_+rust*.5]},
+  (u,v)=>{const a=Math.sin(u*R*.79)+Math.sin(v*R*.79),f=fbm(u,v,4,37),fold=fbm(u,v,3,41),t=.86+.05*a+.4*(f-.5);return[a*.05+fold*.9,t,t,t,.9]}];
+ const B8=v=>clamp(v*255,0,255);
+ for(let l=0;l<LAY;l++){const base=l*R*R*4;
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){const i=y*R+x,m=MAT[l](x/R,y/R);h[i]=m[0];const o=base+i*4;A[o]=B8(m[1]/2);A[o+1]=B8(m[2]/2);A[o+2]=B8(m[3]/2);A[o+3]=B8(m[4])}
+  const k=[5,4,5,3.5,4,3,2.5][l];
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){const i=y*R+x,dx=(h[y*R+(x+1)%R]-h[y*R+(x+R-1)%R])*k,dy=(h[((y+1)%R)*R+x]-h[((y+R-1)%R)*R+x])*k,len=Math.hypot(dx,dy,1),o=base+i*4;
+   N[o]=B8(.5-dx/len*.5);N[o+1]=B8(.5-dy/len*.5);N[o+2]=B8(.5+.5/len);N[o+3]=B8(.62+.45*h[i])}}
+ const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+ [A,N].forEach((data,unit)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA8,R,R,LAY,0,gl.RGBA,gl.UNSIGNED_BYTE,data);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  if(ext)gl.texParameterf(gl.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,4)});
+ for(const p of[terrP,boxP]){gl.useProgram(p);gl.uniform1i(U(p,'texA'),0);gl.uniform1i(U(p,'texN'),1)}}
 
 /* ---------- geometry ---------- */
 function buf(data,target=gl.ARRAY_BUFFER,use=gl.STATIC_DRAW){const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,use);return b}
@@ -148,7 +217,7 @@ function batch(max){const vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.
 /* boîte : centre, taille, couleur, rotation lacet/tangage/roulis */
 function box(B,x,y,z,sx,sy,sz,c,ry=0,rx=0,rz=0){if(B.n>=B.max)return;const d=B.data,o=B.n++*19;
  const cy=Math.cos(ry),a=Math.sin(ry),cx=Math.cos(rx),b=Math.sin(rx),cz=Math.cos(rz),e=Math.sin(rz);
- d[o]=(cy*cz+a*b*e)*sx;d[o+1]=cx*e*sx;d[o+2]=(-a*cz+cy*b*e)*sx;d[o+3]=0;
+ d[o]=(cy*cz+a*b*e)*sx;d[o+1]=cx*e*sx;d[o+2]=(-a*cz+cy*b*e)*sx;d[o+3]=c.mat||0;
  d[o+4]=(-cy*e+a*b*cz)*sy;d[o+5]=cx*cz*sy;d[o+6]=(a*e+cy*b*cz)*sy;d[o+7]=0;
  d[o+8]=a*cx*sz;d[o+9]=-b*sz;d[o+10]=cy*cx*sz;d[o+11]=0;
  d[o+12]=x;d[o+13]=y;d[o+14]=z;d[o+15]=1;d[o+16]=c[0];d[o+17]=c[1];d[o+18]=c[2]}
@@ -158,7 +227,8 @@ function draw(B){if(!B.n)return;gl.bindVertexArray(B.vao);if(B.dirty){gl.bindBuf
 const deco=batch(14000),dyn=batch(7000),gun=batch(80),detail=batch(11000);
 const OB=[];/* obstacles solides [x0,y0,z0,x1,y1,z1] */
 const solid=(x,y,z,sx,sy,sz,c)=>{box(deco,x,y,z,sx,sy,sz,c);OB.push([x-sx/2,y-sy/2,z-sz/2,x+sx/2,y+sy/2,z+sz/2])};
-const sand=()=>{const v=rnd(.06,-.06);return[.52+v,.45+v,.29+v]},wood=[.27,.19,.11],iron=[.16,.14,.12],stone=[.45,.42,.37];
+const sand=()=>{const v=rnd(.06,-.06);const c=[.52+v,.45+v,.29+v];c.mat=3;return c},wood=[.27,.19,.11],iron=[.16,.14,.12],stone=[.45,.42,.37];
+iron.mat=1;wood.mat=2;stone.mat=4;
 for(const[b,s]of LINES)for(let x=-110;x<110;x+=.95){
  if(COMM.some(c=>Math.abs(x-c)<3))continue;
  const z=lineZ(b,x)+s*2.05,a=Math.atan(-(lineZ(b,x+.5)-lineZ(b,x-.5)));
@@ -172,31 +242,32 @@ for(const zz of[56,-56])for(let x=-112;x<112;x+=3){
  for(let k=0;k<5;k++)box(deco,x+k*.6,y+rnd(.9,.3),z+rnd(.3,-.3),.2,.2,.025,iron,rnd(3),rnd(3),.8);
  WIRE.push([x+1.5,z])}
 for(let i=0;i<110;i++){const x=rnd(112,-112),z=rnd(165,-165);if(LINES.some(l=>Math.abs(z-l[0])<8)||COMM.some(c=>Math.abs(x-c)<5))continue;
- const y=ground(x,z),h=rnd(6,1.8),c=[.17,.13,.09];solid(x,y+h/2-.1,z,.4,h,.4,c);
+ const y=ground(x,z),h=rnd(6,1.8),c=[.17,.13,.09];c.mat=2;solid(x,y+h/2-.1,z,.4,h,.4,c);
  for(let k=0;k<3&&h>3;k++){const a=rnd(6.28),t=y+rnd(h,h*.45);box(deco,x+Math.cos(a)*.6,t+.3,z-Math.sin(a)*.6,1.5,.13,.13,c,a,0,rnd(.9,.2))}}
 function ruin(cx,cz,w,d){const y=ground(cx,cz)-.3;
  for(const[ax,az,len,alongX]of[[0,-d/2,w,1],[0,d/2,w,1],[-w/2,0,d,0],[w/2,0,d,0]])for(let t=-len/2;t<len/2;t+=1.6){
-  if(Math.abs(t)<1.6&&alongX)continue;const h=rnd(3.6,.6),x=cx+ax+(alongX?t+.8:0),z=cz+az+(alongX?0:t+.8),v=rnd(.07,-.07);
-  solid(x,y+h/2,z,alongX?1.6:.45,h,alongX?.45:1.6,[stone[0]+v,stone[1]+v,stone[2]+v])}
+  if(Math.abs(t)<1.6&&alongX)continue;const h=rnd(3.6,.6),x=cx+ax+(alongX?t+.8:0),z=cz+az+(alongX?0:t+.8),v=rnd(.07,-.07),c=[stone[0]+v,stone[1]+v,stone[2]+v];c.mat=4;
+  solid(x,y+h/2,z,alongX?1.6:.45,h,alongX?.45:1.6,c)}
  for(let i=0;i<30;i++)box(deco,cx+rnd(w,-w)*.7,y+.4,cz+rnd(d,-d)*.7,rnd(.8,.2),rnd(.4,.15),rnd(.6,.2),stone,rnd(3),rnd(.5),rnd(.5))}
 ruin(-34,4,11,9);ruin(40,-10,13,8);ruin(2,24,7,7);ruin(-72,-22,9,9);ruin(78,26,8,10);ruin(10,-32,8,6);
 for(const s of[1,-1])for(const x of[-88,-30,34,86]){const z=s*86,y=ground(x,z);
- solid(x,y+.9,z,6,1.8,4,[.36,.35,.32]);box(deco,x,y+1.95,z,6.8,.35,4.8,[.3,.29,.26]);box(deco,x,y+1.15,z-s*2.02,2.6,.35,.1,[.05,.05,.04])}
+ const bc=[.36,.35,.32],bt=[.3,.29,.26];bc.mat=bt.mat=4;solid(x,y+.9,z,6,1.8,4,bc);box(deco,x,y+1.95,z,6.8,.35,4.8,bt);box(deco,x,y+1.15,z-s*2.02,2.6,.35,.1,[.05,.05,.04])}
 for(const s of[1,-1]){for(let i=0;i<9;i++){const x=-80+i*20+rnd(5,-5),z=s*(152+rnd(8)),y=ground(x,z),c=[.38,.36,.24];
   for(const o of[-1,1])box(deco,x+o*.95,y+.85,z,.12,2.6,4,c,0,0,o*.85);OB.push([x-1.8,y,z-2,x+1.8,y+1.8,z+2])}
- for(let i=0;i<40;i++){const x=rnd(100,-100),z=s*rnd(150,115);if(COMM.some(c=>Math.abs(x-c)<4))continue;solid(x,ground(x,z)+.35,z,.9,.75,.9,[.33,.24,.13])}
+ for(let i=0;i<40;i++){const x=rnd(100,-100),z=s*rnd(150,115);if(COMM.some(c=>Math.abs(x-c)<4))continue;solid(x,ground(x,z)+.35,z,.9,.75,.9,wood)}
  const y=ground(5,s*150);box(deco,5,y+3,s*150,.12,6,.12,wood);
  if(s>0){for(let i=0;i<7;i++)box(deco,6.1,y+5.75-i*.16,s*150,2.1,.16,.05,i%2?[.9,.9,.86]:[.65,.12,.1]);box(deco,5.55,y+5.52,s*150,1,.65,.08,[.1,.14,.38])}
  else[[.07,.07,.07],[.92,.91,.87],[.65,.1,.08]].forEach((c,i)=>box(deco,6.1,y+5.65-i*.4,s*150,2.1,.4,.05,c))}
 
+const BRASS=[.72,.55,.2];BRASS.mat=1;const rock=v=>{const c=[.36+v,.31+v,.23+v];c.mat=4;return c};
 const UNI_H=[[.30,.31,.17],[.22,.27,.23]];
 /* petits détails du sol, tous dessinés en un seul appel (instancing) */
 for(let n=0;n<40000&&detail.n<10980;n++){const x=rnd(116,-116),z=rnd(160,-160),y=ground(x,z),k=Math.random(),rear=Math.abs(z)>52;
  if(y<-.3&&Math.abs(z)>56){if(k<.3)box(detail,x,y+.05,z,rnd(.22,.08),rnd(.12,.05),rnd(.2,.08),[.3,.23,.15],rnd(6),rnd(.5));continue}
  if(rear&&k<.62){const v=rnd(.07,-.05),c=[.33+v,.36+v,.17+v*.5];for(let i=0;i<3;i++)box(detail,x+rnd(.18,-.18),y+.13,z+rnd(.18,-.18),.035,rnd(.4,.18),.012,c,rnd(6),rnd(.45,-.45),rnd(.45,-.45))}
- else if(k<.88){const a=rnd(.22,.05),v=rnd(.08,-.08);box(detail,x,y+a*.25,z,a,a*.6,a*rnd(1.4,.7),[.36+v,.31+v,.23+v],rnd(6),rnd(.6),rnd(.6))}
- else if(k<.95)box(detail,x,y+.04,z,rnd(1.3,.4),.05,.11,[.22,.15,.08],rnd(6),rnd(.2,-.2),rnd(.25,-.25));
- else if(k<.975)box(detail,x,y+.04,z,.04,.05,.11,[.72,.55,.2],rnd(6));
+ else if(k<.88){const a=rnd(.22,.05),v=rnd(.08,-.08);box(detail,x,y+a*.25,z,a,a*.6,a*rnd(1.4,.7),rock(v),rnd(6),rnd(.6),rnd(.6))}
+ else if(k<.95)box(detail,x,y+.04,z,rnd(1.3,.4),.05,.11,wood,rnd(6),rnd(.2,-.2),rnd(.25,-.25));
+ else if(k<.975)box(detail,x,y+.04,z,.04,.05,.11,BRASS,rnd(6));
  else box(detail,x,y+.1,z,.3,.16,.34,Math.random()<.5?UNI_H[0]:UNI_H[1],rnd(6),rnd(.7,-.7),rnd(.7,-.7))}
 
 /* ---------- son ---------- */
@@ -349,6 +420,7 @@ function update(dt){T+=dt;
 /* ---------- dessin ---------- */
 const UNI=[{coat:[.47,.41,.23],pants:[.42,.36,.21],helm:[.30,.31,.17],boot:[.24,.16,.09]},
  {coat:[.33,.39,.34],pants:[.30,.32,.31],helm:[.22,.27,.23],boot:[.09,.08,.07]}],SKIN=[.78,.57,.43],WOODG=[.32,.19,.09],METAL=[.13,.13,.14];
+METAL.mat=1;WOODG.mat=2;SKIN.mat=5;
 function soldier(s){const u=UNI[s.team];
  const dead=s.dead?Math.min(1,s.dead*2.2):0,tip=dead*1.5*(s.fall||1),ct=Math.cos(tip),st=Math.sin(tip),cy=Math.cos(s.yaw),sy=Math.sin(s.yaw),cr=s.crouch&&!dead?.55:0;
  const part=(x,y,z,a,b,c,col,rx=0,rz=0)=>{const y2=y*ct-z*st+dead*.16,z2=y*st+z*ct;box(dyn,s.x+x*cy+z2*sy,s.y+y2,s.z-x*sy+z2*cy,a,b,c,col,s.yaw,rx+tip,rz)};
