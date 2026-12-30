@@ -100,6 +100,9 @@ function ground(x,z){const fx_=clamp((x+W/2)/S,0,NX-1.001),fz=clamp((z+L/2)/S,0,
  return (H[k]*(1-a)+H[k+1]*a)*(1-b)+(H[k+NX]*(1-a)+H[k+NX+1]*a)*b}
 
 /* ---------- shaders ---------- */
+{gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.R16F,NX,NZ,0,gl.RED,gl.FLOAT,H);
+ for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}
 const FOG=`vec3 fogc=vec3(.60,.59,.54);float f=1.-exp(-pow(d*.0062,1.7));c=mix(c,fogc,clamp(f,0.,1.));`;
 function prog(vs,fs){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);return p}
 const NOI=`float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float no(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);}`;
@@ -130,8 +133,9 @@ vec3 shade(vec3 alb,vec3 N,vec3 V,float rough,float metal,float ao,float sh,floa
  vec3 Fa=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
  c+=(alb*(1.-metal)*amb+envc*Fa*(1.-rough*.7))*ao;
  c=c/(1.+c*.18);return pow(c,vec3(1./2.2));}`;
+const LAYER=`float blendH(float below,float top,float amount){return clamp((top+amount*2.-1.-below)*3.5+.5,0.,1.)*step(.001,amount);}`;
 const terrP=prog(`layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in float wa;uniform mat4 vp;out vec3 wp,wn;out float water;void main(){water=wa;wp=p;wn=n;gl_Position=vp*vec4(p,1);}`,
-`in vec3 wp,wn;in float water;uniform vec3 eye;uniform sampler2D refl;uniform vec2 res;uniform float time,mirror;out vec4 o;${NOI}${PBR}
+`in vec3 wp,wn;in float water;uniform vec3 eye;uniform sampler2D refl;uniform vec2 res;uniform float time,mirror;out vec4 o;${NOI}${PBR}${LAYER}
 void main(){if(wp.y<clipY||(mirror>.5&&water>.5))discard;
 vec3 gn=normalize(wn);
 float wall=1.-smoothstep(.55,.85,gn.y),rear=step(48.,abs(wp.z));
@@ -140,17 +144,41 @@ vec2 uv=wp.xz;vec3 T=vec3(1,0,0),B=vec3(0,0,1);
 if(gn.y<.7){if(abs(gn.x)>abs(gn.z)){uv=wp.zy;T=vec3(0,0,1);}else uv=wp.xy;B=vec3(0,1,0);}
 float a=no(wp.xz*.13),mac=no(wp.xz*.7);
 vec3 tint=mix(vec3(.27,.21,.14),vec3(.41,.33,.22),a)*(.85+.3*mac);
+/* couche 1 : boue (ou planches sur les parois des tranchées arrière) */
 float layer=0.,sc=.45;
-float grass=smoothstep(.56,.75,no(wp.xz*.05+9.))*smoothstep(48.,70.,abs(wp.z))*step(-.5,wp.y)*(1.-wall);
-if(grass>no(wp.xz*3.)){layer=1.;sc=.55;tint=vec3(.31,.35,.18)*(.85+.3*mac);}
 if(rear>.5&&wp.y<-.35&&wall>.5){layer=2.;sc=.6;tint=vec3(.36,.26,.15);}
 if(rear>.5&&wp.y<-1.6&&wall<.3){layer=2.;sc=.6;tint=vec3(.31,.24,.14);uv=wp.zx;T=vec3(0,0,1);B=vec3(1,0,0);}
 vec3 q=vec3(uv*sc,layer);
 vec4 A=texture(texA,q),Nm=texture(texN,q);
 vec3 alb=tint*A.rgb*2.;vec2 bump=Nm.xy*2.-1.;
-float rough=A.a,ao=Nm.a*mix(1.,.78,smoothstep(-.3,-1.8,wp.y));
+float rough=A.a,hgt=Nm.a,planks=step(1.5,layer),ground_=1.-wall;
+/* toutes les textures sont lues ici, hors des conditions, pour des mipmaps correctes */
+vec4 cA=texture(texA,vec3(uv*.19+.37,4.)),cN=texture(texN,vec3(uv*.19+.37,4.));
+vec4 pA=texture(texA,vec3(uv*1.55,4.)),pN=texture(texN,vec3(uv*1.55,4.));
+vec4 gA=texture(texA,vec3(uv*.55,1.)),gN=texture(texN,vec3(uv*.55,1.));
+vec4 mA=texture(texA,vec3(uv*.8+.21,0.)),mN=texture(texN,vec3(uv*.8+.21,0.));
+float w;
+/* couche 2 : argile sèche craquelée */
+w=blendH(hgt,cN.a,smoothstep(.52,.78,no(wp.xz*.085+21.))*ground_*(1.-planks));
+alb=mix(alb,vec3(.46,.38,.25)*cA.rgb*2.,w);bump=mix(bump,cN.xy*2.-1.,w);rough=mix(rough,.95,w);hgt=mix(hgt,cN.a,w);
+/* couche 3 : graviers, surtout dans les cratères et au pied des parois */
+w=blendH(hgt,pN.a,max(smoothstep(.55,.75,no(wp.xz*.23+57.)),smoothstep(-.35,-.9,wp.y)*(1.-rear)*.6)*ground_);
+alb=mix(alb,vec3(.34,.31,.27)*pA.rgb*2.,w);bump=mix(bump,(pN.xy*2.-1.)*1.3,w);rough=mix(rough,.8,w);hgt=mix(hgt,pN.a,w);
+/* couche 4 : herbe à l'arrière, dont les brins dépassent de la terre */
+float grass=smoothstep(.50,.78,no(wp.xz*.05+9.)+(no(wp.xz*.6)-.5)*.3)*smoothstep(48.,70.,abs(wp.z))*step(-.5,wp.y)*ground_;
+w=blendH(hgt,gN.a,grass);
+alb=mix(alb,vec3(.31,.35,.18)*(.85+.3*mac)*gA.rgb*2.,w);bump=mix(bump,gN.xy*2.-1.,w);rough=mix(rough,gA.a,w);hgt=mix(hgt,gN.a,w);
+/* couche 5 : mousse sur le haut des planches */
+w=blendH(1.-hgt,gN.a,planks*smoothstep(.60,.90,no(uv*1.3+3.)*.6+no(uv*9.)*.4)*smoothstep(-1.1,-.3,wp.y)*.45);
+alb=mix(alb,vec3(.20,.21,.11)*gA.rgb*2.,w*.55);rough=mix(rough,.95,w);
+/* couche 6 : boue fraîche éclaboussée au bas des parois */
+w=blendH(hgt,mN.a,planks*smoothstep(-1.15,-1.85,wp.y+(no(uv*3.)-.5)*.7));
+alb=mix(alb,vec3(.19,.135,.08)*mA.rgb*2.,w);bump=mix(bump,mN.xy*2.-1.,w);rough=mix(rough,.42,w);hgt=mix(hgt,mN.a,w);
+float ao=Nm.a*mix(1.,.78,smoothstep(-.3,-1.8,wp.y));
 /* flaques : surface lisse qui reflète le ciel */
-float wet=smoothstep(.60,.70,no(wp.xz*.22+4.))*step(.93,gn.y)*(1.-rear);
+float wet=clamp((smoothstep(.55,.74,no(wp.xz*.22+4.))*1.7-hgt+.05)*3.,0.,1.)*step(.93,gn.y)*(1.-rear);
+/* liseré humide et sombre autour de l'eau */
+float damp=max(smoothstep(.50,.62,no(wp.xz*.22+4.)),smoothstep(.02,.4,water))*(1.-rear);alb*=1.-damp*.22;rough=mix(rough,.35,damp*.6);
 wet=max(wet,smoothstep(.35,.85,water));
 float pud=wet;alb*=1.-wet*.55;rough=mix(rough,.08,wet);bump*=1.-wet*.95;
 vec3 N=normalize(gn+T*bump.x+B*bump.y);
@@ -173,7 +201,7 @@ N=normalize(ax*k.x+ay*k.y+az*k.z);
 if(aN.x>=aN.y&&aN.x>=aN.z){uv=l.zy;T=az;B=ay;}else if(aN.y>=aN.z){uv=l.xz;T=ax;B=az;}else{uv=l.xy;T=ax;B=ay;}
 T=normalize(T-N*dot(T,N));B=normalize(B-N*dot(B,N));
 gl_Position=vp*w;}`,
-`in vec3 wp,vc,T,B,N;in vec2 uv;flat in float mat;uniform vec3 eye;uniform float fogOn;out vec4 o;${NOI}${PBR}
+`in vec3 wp,vc,T,B,N;in vec2 uv;flat in float mat;uniform vec3 eye;uniform float fogOn;uniform sampler2D hmap;out vec4 o;${NOI}${PBR}${LAYER}
 void main(){vec3 c;if(wp.y<clipY&&fogOn>.5)discard;
 if(vc.r>1.)c=vc-1.;else{
  int m=int(mat+.5);/* 0 tissu, 1 métal, 2 bois, 3 sac de sable, 4 pierre, 5 peau */
@@ -183,8 +211,25 @@ if(vc.r>1.)c=vc-1.;else{
  vec3 alb=vc*A.rgb*2.;vec2 bump=(Nm.xy*2.-1.)*(m==5?.15:1.);
  float rough=m==5?.6:A.a,metal=m==1?.85:0.;
  if(m==1)alb=max(alb*2.2,vec3(.2));
- vec3 n=normalize(normalize(N)+normalize(T)*bump.x+normalize(B)*bump.y);
- vec3 V=normalize(eye-wp);vec3 gn=normalize(N);if(dot(gn,V)<0.&&m==6){gn=-gn;n=-n;}
+ vec3 gn=normalize(N);float hgt=Nm.a,lu=no(uv*5.+layer),lv=no(uv*23.);
+ vec4 mA=texture(texA,vec3(uv*1.4+.3,0.)),mN=texture(texN,vec3(uv*1.4+.3,0.));float w;
+ /* rouille sur le métal, bois et tissu usés */
+ if(m==1){w=blendH(1.-hgt,mN.a,smoothstep(.56,.86,no(uv*7.)*.7+lv*.3)*.85);alb=mix(alb,vec3(.30,.14,.055)*mA.rgb*2.,w);metal*=1.-w;rough=mix(rough,.85,w);bump=mix(bump,mN.xy*2.-1.,w);
+  float s_=smoothstep(.80,.93,no(uv*vec2(60.,9.)))*(1.-w);alb+=s_*.16;rough=mix(rough,.2,s_);}
+ if(m==2){w=smoothstep(.62,.85,lu*.6+lv*.4);alb=mix(alb,alb*1.45+.03,w*.6);rough=mix(rough,.45,w);}
+ if(m==0||m==3){alb*=1.-smoothstep(.55,.8,no(uv*4.+9.))*.28;}
+ if(fogOn>.5&&m!=5){
+  /* hauteur au-dessus du sol, lue dans la carte du terrain */
+  float above=wp.y-texture(hmap,(wp.xz/vec2(240.,360.)+.5)*vec2(320./321.,480./481.)+.5/vec2(321.,481.)).r;
+  /* poussière sur les dessus, mousse sur pierre et bois */
+  w=smoothstep(.55,.95,gn.y)*smoothstep(.35,.75,lu);
+  if(m==4||m==2){w=blendH(1.-hgt,mN.a,w*.85);alb=mix(alb,vec3(.16,.21,.08)*mA.rgb*2.,w);rough=mix(rough,.95,w);}
+  else alb=mix(alb,vec3(.40,.33,.22),w*.28);
+  /* boue qui monte depuis le sol */
+  w=blendH(hgt,mN.a,(1.-smoothstep(.04,.62,above+(lu-.5)*.45))*(m==3?.7:1.));
+  alb=mix(alb,vec3(.22,.155,.09)*mA.rgb*2.,w);bump=mix(bump,mN.xy*2.-1.,w);rough=mix(rough,.5,w);metal*=1.-w;}
+ vec3 n=normalize(gn+normalize(T)*bump.x+normalize(B)*bump.y);
+ vec3 V=normalize(eye-wp);if(dot(gn,V)<0.&&m==6){gn=-gn;n=-n;}
  c=shade(alb,n,V,rough,metal,Nm.a,fogOn>.5?shadow(wp,gn):1.,m==6?1.:0.);}
 float d=fogOn*length(wp-eye);${FOG}o=vec4(c,0);}`);
 const skyP=prog(`out vec2 q;void main(){q=vec2((gl_VertexID<<1&2)*2-1,(gl_VertexID&2)*2-1);gl_Position=vec4(q,0,1);}`,
@@ -225,7 +270,7 @@ const U=(p,n)=>gl.getUniformLocation(p,n);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   if(ext)gl.texParameterf(gl.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,4)});
  for(const p of[terrP,boxP]){gl.useProgram(p);gl.uniform1i(U(p,'texA'),0);gl.uniform1i(U(p,'texN'),1);gl.uniform1i(U(p,'env'),7);gl.uniform1i(U(p,'shm'),8)}
- gl.useProgram(terrP);gl.uniform1i(U(terrP,'refl'),9);gl.useProgram(skyP);gl.uniform1i(U(skyP,'env'),7);gl.uniform1i(U(skyP,'shm'),8)}
+ gl.useProgram(boxP);gl.uniform1i(U(boxP,'hmap'),10);gl.useProgram(terrP);gl.uniform1i(U(terrP,'refl'),9);gl.useProgram(skyP);gl.uniform1i(U(skyP,'env'),7);gl.uniform1i(U(skyP,'shm'),8)}
 
 /* ---------- ciel HDRI généré (valeurs au-delà de 1) ---------- */
 {const W_=512,H_=256;let d=new Float32Array(W_*H_*3);const SX=-.650,SY=.605,SZ=-.459;
