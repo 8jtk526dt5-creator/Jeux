@@ -39,6 +39,7 @@ a{color:#e5c77a;display:inline-block;margin-top:16px}
 </head>
 <body>
 <canvas id="gl"></canvas><canvas id="fx"></canvas>
+<div id="load" style="position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:#14130f;color:#e5c77a;font:700 18px Georgia,serif">Chargement des textures…</div>
 <div id="ui">
  <div id="joy"><div id="knob"></div></div>
  <button class="b r" id="bFire">TIRER</button><button class="b" id="bAim">VISER</button><button class="b" id="bCr">BAISSER</button>
@@ -58,7 +59,7 @@ a{color:#e5c77a;display:inline-block;margin-top:16px}
  <p>Gauche : joystick (pousse à fond pour courir). Glisse le doigt à droite pour regarder. Pour sortir d'une tranchée, avance contre le mur. Les alliés ont un point bleu.<br>Clavier : ZQSD/WASD, souris, R, G, C, 1-2-3.</p>
  <a href="index.html">☰ Retour à mes jeux</a>
 </div>
-<script>
+<script type="text/plain" id="main">
 'use strict';
 const $=i=>document.getElementById(i),rnd=(a=1,b=0)=>b+Math.random()*(a-b),clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const cv=$('gl'),fx=$('fx'),g=fx.getContext('2d');
@@ -183,6 +184,10 @@ alb=mix(alb,vec3(.20,.21,.11)*gA.rgb*2.,w*.55);rough=mix(rough,.95,w);
 w=blendH(hgt,mN.a,planks*smoothstep(-1.15,-1.85,wp.y+(no(uv*3.)-.5)*.7));
 alb=mix(alb,vec3(.19,.135,.08)*mA.rgb*2.,w);bump=mix(bump,mN.xy*2.-1.,w);rough=mix(rough,.42,w);hgt=mix(hgt,mN.a,w);
 float ao=Nm.a*mix(1.,.78,smoothstep(-.3,-1.8,wp.y));
+/* micro-détail : la même matière, six fois plus serrée, visible seulement de près */
+float nearK=1.-smoothstep(3.,14.,length(wp-eye));
+vec3 dA=texture(texA,q*vec3(5.9,5.9,1.)).rgb;vec2 dN=texture(texN,q*vec3(5.9,5.9,1.)).xy*2.-1.;
+alb*=mix(vec3(1),clamp(dA*2.,.55,1.45),nearK*.5);bump+=dN*nearK*.45;
 /* flaques : surface lisse qui reflète le ciel */
 float wet=clamp((smoothstep(.55,.74,no(wp.xz*.22+4.))*1.7-hgt+.05)*3.,0.,1.)*step(.93,gn.y)*(1.-rear);
 /* liseré humide et sombre autour de l'eau */
@@ -253,27 +258,51 @@ o=vec4(mix(c,fogc,hf*(1.-smoothstep(.9995,.9999,dot(d,SUN))*.7)),1);}`);
 const U=(p,n)=>gl.getUniformLocation(p,n);
 
 /* ---------- textures PBR générées : albédo+rugosité et normale+occlusion ---------- */
-{const R=256,LAY=7,A=new Uint8Array(R*R*LAY*4),N=new Uint8Array(R*R*LAY*4),h=new Float32Array(R*R);
- const hs=(i,j,k)=>{const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return v-Math.floor(v)};
+{const R=512,LAY=7,A=new Uint8Array(R*R*LAY*4),N=new Uint8Array(R*R*LAY*4),h=new Float32Array(R*R);
+ const hs=(i,j,k)=>{let v=Math.imul(i|0,374761393)+Math.imul(j|0,668265263)+Math.imul(k|0,1274126177)|0;v=Math.imul(v^v>>>13,1103515245);return((v^v>>>16)>>>0)/4294967296};
  /* bruit qui se répète sans raccord visible */
  const vn=(u,v,fu,fv,k)=>{const x=u*fu,y=v*fv,i=Math.floor(x),j=Math.floor(y);let a=x-i,b=y-j;a=a*a*(3-2*a);b=b*b*(3-2*b);
   const p=(i+1)%fu,q=(j+1)%fv;return(hs(i%fu,j%fv,k)*(1-a)+hs(p,j%fv,k)*a)*(1-b)+(hs(i%fu,q,k)*(1-a)+hs(p,q,k)*a)*b};
- const fbm=(u,v,f,k)=>vn(u,v,f,f,k)*.55+vn(u,v,f*2,f*2,k+1)*.3+vn(u,v,f*4,f*4,k+2)*.15;
- const fr=x=>x-Math.floor(x);
+ const fbm=(u,v,f,k)=>vn(u,v,f,f,k)*.52+vn(u,v,f*2,f*2,k+1)*.27+vn(u,v,f*4,f*4,k+2)*.14+vn(u,v,f*8,f*8,k+3)*.07;
+ const fr=x=>x-Math.floor(x),ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)},mix=(a,b,t)=>a+(b-a)*t;
+ /* cellules irrégulières (cailloux, grains, éclats) : distances aux deux centres les plus proches */
+ const cell=(u,v,f,k)=>{const x=u*f,y=v*f,i=Math.floor(x),j=Math.floor(y);let d1=9,d2=9,id=0;
+  for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const ci=(i+a+f)%f,cj=(j+b+f)%f,d=Math.hypot(i+a+hs(ci,cj,k)-x,j+b+hs(ci,cj,k+1)-y);if(d<d1){d2=d1;d1=d;id=hs(ci,cj,k+2)}else if(d<d2)d2=d}return[d1,d2,id]};
  /* chaque matière renvoie [relief, teinte r, g, b, rugosité] */
  const MAT=[
-  (u,v)=>{const a=fbm(u,v,6,1),p=vn(u,v,28,28,5),st=p>.72?(p-.72)*3:0,t=.72+.56*a+st*.5;return[a*.8+st+vn(u,v,64,64,9)*.15,t,t,t,.93-.35*clamp((.42-a)*5,0,1)]},
-  (u,v)=>{const a=vn(u,v,64,12,2),b=vn(u,v,12,64,3),c=fbm(u,v,5,4),g=Math.max(a,b),t=.55+.7*g*(.6+.6*c);return[g*.9+c*.3,t*(1+.25*(c-.5)),t,t*.85,.9]},
-  (u,v)=>{const n=Math.floor(v*4),e=fr(v*4),gap=e<.06||e>.96,joint=Math.abs(fr(u+hs(n,0,7))-.5)<.008,w=vn(u,v,4,96,n+3),t=(gap||joint?.35:.7+.5*w+.25*(hs(n,1,2)-.5));
-   const nail=Math.hypot(fr(u+hs(n,0,7))-.45,(e-.5)*.25)<.014;return[gap||joint?0:.6+w*.3+(nail?.3:0),nail?.4:t,nail?.4:t*.97,nail?.42:t*.92,nail?.45:.78]},
-  (u,v)=>{const a=Math.sin(u*R*.62)*Math.sin(v*R*.62),f=fbm(u,v,5,11),fold=vn(u,v,3,9,13),t=.8+.14*a+.35*(f-.5)+.2*(fold-.5);return[a*.12+fold*.8+f*.3,t,t,t,.96]},
-  (u,v)=>{const a=fbm(u,v,7,17),p=vn(u,v,40,40,19),crack=Math.abs(fbm(u,v,4,23)-.5)<.012,t=(crack?.55:.75+.5*a+(p>.7?.2:0));return[crack?0:a+p*.25,t,t,t*.98,.82]},
-  (u,v)=>{const s_=vn(u,v,4,128,29),f=fbm(u,v,4,31),rust=clamp((f-.56)*7,0,1),t=.9+.3*(s_-.5);return[s_*.08+rust*.35*vn(u,v,64,64,33),t*(1+rust*.6),t*(1-rust*.1),t*(1-rust*.45),.32+.2*s_+rust*.5]},
-  (u,v)=>{const a=Math.sin(u*R*.79)+Math.sin(v*R*.79),f=fbm(u,v,4,37),fold=fbm(u,v,3,41),t=.86+.05*a+.4*(f-.5);return[a*.05+fold*.9,t,t,t,.9]}];
+  /* boue : mottes, cailloux de tailles et de couleurs variées, grain fin, parties mouillées */
+  (u,v)=>{const wu=u+(vn(u,v,8,8,41)-.5)*.05,wv=v+(vn(u,v,8,8,43)-.5)*.05,a=fbm(wu,wv,5,1),g=vn(u,v,160,160,9),g2=vn(u,v,256,256,8),P1=cell(wu,wv,14,51),P2=cell(wu,wv,42,57);
+   const s1=P1[2]>.62?ss(.42,.16,P1[0]):0,s2=P2[2]>.55?ss(.45,.2,P2[0]):0,st=Math.max(s1,s2*.6),id=s1>s2*.6?P1[2]:P2[2];
+   const wet=ss(.46,.34,a),h=a*.62+s1*.34+s2*.14+g*.09+g2*.05;let t=.62+.66*a+(g-.5)*.32+(g2-.5)*.18;t*=1-wet*.18;
+   const sc=.95+(id-.8)*1.6;return[h,mix(t,sc*1.02,st),mix(t*.99,sc,st),mix(t*.97,sc*.98+(id-.8)*.3,st),mix(.92-wet*.5,.72,st)]},
+  /* herbe : brins fins croisés, brins secs, terre entre les touffes */
+  (u,v)=>{let top=0,tone=0,dry=0;for(let n=0;n<3;n++){const du=u+(vn(u,v,9,9,61+n)-.5)*.09,dv=v+(vn(u,v,9,9,71+n)-.5)*.09,b=n==1?vn(du,dv,14,150,3+n):vn(du,dv,150,14,3+n),bl=ss(.56,.86,b);if(bl>top){top=bl;tone=hs(Math.floor(du*(n==1?14:150)),Math.floor(dv*(n==1?150:14)),n);dry=ss(.55,.8,vn(u,v,24,24,81+n))}}
+   const c=fbm(u,v,5,4),t=.38+top*(.75+.45*tone)+.35*(c-.5);return[top*.85+c*.3,t*(1+dry*.45),t*(1+dry*.05),t*(.8-dry*.2),.88]},
+  /* planches : veines du bois, nœuds, fentes, clous rouillés, joints */
+  (u,v)=>{const n=Math.floor(v*4),e=fr(v*4),off=hs(n,0,7),ux=fr(u+off);const kx=fr(u+hs(n,3,5)),dk=Math.hypot((kx-.5)*7,(e-.3-hs(n,4,4)*.4)*1.9),knot=ss(.55,.15,dk);
+   const warp=(vn(u,v,6,24,n+3)-.5)*1.6+knot*2.2+Math.exp(-dk*dk*1.6)*1.4,ring=Math.abs(fr(e*7+warp+vn(u,v,3,8,n+11)*2)-.5)*2,grain=ss(.55,.05,ring),fine=vn(u,v,24,400,n+17);
+   const crack=ss(.035,.0,Math.abs(vn(u,v,5,40,n+23)-.5))*ss(.55,.75,vn(u,v,7,7,n+29)),gap=ss(.07,.02,e)+ss(.93,.98,e),joint=ss(.012,.004,Math.abs(ux-.5));
+   const stain=ss(.5,.75,fbm(u,v,4,91)),nx=Math.abs(ux-.47)<.03||Math.abs(ux-.53)<.03,nail=nx?ss(.016,.009,Math.hypot(Math.min(Math.abs(ux-.475),Math.abs(ux-.525)),(e-.5)*.25)):0;
+   let t=.93+(off-.5)*.34-grain*.36+(fine-.5)*.35-knot*.45-crack*.5-stain*.2;const dark=clamp(gap+joint,0,1);t=mix(t,.25,dark);
+   const h=mix(.62-grain*.14+fine*.14+knot*.1-crack*.35,.0,dark)+nail*.3;return[h,mix(t,.55,nail),mix(t*(.99-stain*.03),.40,nail),mix(t*(.95-stain*.08),.32,nail),mix(.72+grain*.15,.5,nail)]},
+  /* toile de jute : fils tissés irréguliers, peluches, plis et taches */
+  (u,v)=>{const wu=u+(vn(u,v,12,12,101)-.5)*.012,wv=v+(vn(u,v,12,12,103)-.5)*.012,N_=58,x=wu*N_,y=wv*N_,over=(Math.floor(x)+Math.floor(y))&1;
+   const tx=Math.sin(fr(x)*Math.PI),ty=Math.sin(fr(y)*Math.PI),thick=over?tx*(.7+.6*hs(Math.floor(x)%N_,0,5)):ty*(.7+.6*hs(0,Math.floor(y)%N_,6)),fib=vn(u,v,256,256,107),fold=fbm(u,v,3,13),stain=ss(.48,.72,fbm(u,v,4,111));
+   const t=.58+thick*.48+(fib-.5)*.35+(fold-.5)*.45-stain*.28;return[thick*.3+fold*.75+fib*.08,t,t*(1-stain*.05),t*(.95-stain*.1),.94]},
+  /* pierre : blocs veinés, piqûres, fissures, lichen */
+  (u,v)=>{const wu=u+(fbm(u,v,6,119)-.5)*.09,wv=v+(fbm(u,v,6,121)-.5)*.09,a=fbm(wu,wv,6,17),g=vn(u,v,200,200,19),P1=cell(u,v,60,131),pit=P1[2]>.7?ss(.38,.1,P1[0]):0;
+   const C=cell(wu,wv,5,137),crack=ss(.045,.004,C[1]-C[0])*ss(.4,.65,vn(u,v,5,5,139)),lich=ss(.62,.76,fbm(u,v,7,141))*ss(.35,.65,vn(u,v,64,64,143)),vein=ss(.025,.0,Math.abs(fbm(wu,wv,3,23)-.5));
+   let t=.66+.62*a+(g-.5)*.34-pit*.35-crack*.45+vein*.25;return[a*.75+g*.12-pit*.3-crack*.45,t*(1-lich*.05),t*(1+lich*.12),t*(.97-lich*.28),.84+lich*.1]},
+  /* métal : brossage, rayures brillantes, piqûres et rouille */
+  (u,v)=>{const br=vn(u,v,6,256,29),f=fbm(u,v,5,31),rust=ss(.55,.72,f+(vn(u,v,48,48,33)-.5)*.25),sc=ss(.02,.0,Math.abs(vn(u,v,9,70,151)-.5))*ss(.6,.8,vn(u,v,11,11,153))+ss(.015,.0,Math.abs(vn(u,v,80,11,155)-.5))*ss(.64,.82,vn(u,v,13,13,157)),pit=ss(.72,.9,vn(u,v,128,128,159));
+   const t=.9+.32*(br-.5)+sc*.55-pit*.25+(fbm(u,v,3,161)-.5)*.3;return[br*.08+rust*.4*vn(u,v,96,96,35)-pit*.12-sc*.08,t*(1+rust*.65),t*(1-rust*.12),t*(1-rust*.5),clamp(.34+.2*br+rust*.5-sc*.25,0,1)]},
+  /* drap de laine : sergé en diagonale, poils, plis, usure */
+  (u,v)=>{const tw=Math.sin((u+v)*Math.PI*2*86+(vn(u,v,40,40,171)-.5)*3),pill=vn(u,v,256,256,173),f=fbm(u,v,4,37),fold=fbm(u,v,3,41),wear=ss(.55,.8,fbm(u,v,5,177));
+   const t=.9+tw*.08+(pill-.5)*.34+(f-.5)*.42+wear*.12;return[tw*.07+pill*.09+fold*.85,t,t,t*(1-wear*.04),.93]}];
  const B8=v=>clamp(v*255,0,255);
  for(let l=0;l<LAY;l++){const base=l*R*R*4;
   for(let y=0;y<R;y++)for(let x=0;x<R;x++){const i=y*R+x,m=MAT[l](x/R,y/R);h[i]=m[0];const o=base+i*4;A[o]=B8(m[1]/2);A[o+1]=B8(m[2]/2);A[o+2]=B8(m[3]/2);A[o+3]=B8(m[4])}
-  const k=[5,4,5,3.5,4,3,2.5][l];
+  const k=[9,7,8,6,8,5,4.5][l];
   for(let y=0;y<R;y++)for(let x=0;x<R;x++){const i=y*R+x,dx=(h[y*R+(x+1)%R]-h[y*R+(x+R-1)%R])*k,dy=(h[((y+1)%R)*R+x]-h[((y+R-1)%R)*R+x])*k,len=Math.hypot(dx,dy,1),o=base+i*4;
    N[o]=B8(.5-dx/len*.5);N[o+1]=B8(.5-dy/len*.5);N[o+2]=B8(.5+.5/len);N[o+3]=B8(.62+.45*h[i])}}
  const ext=gl.getExtension('EXT_texture_filter_anisotropic');
@@ -977,6 +1006,11 @@ function frame(now){const real=(now-last)/1000,dt=Math.min(.05,real);
  /* trop lent pendant 4 s : on coupe les effets lourds (sans changer le réglage enregistré) */
  if(state==='play'&&effets){slow=real>1/24&&real<1?slow+real:Math.max(0,slow-real);if(slow>4){effets=false;slow=0;fxLabel();banner='Effets réduits pour garder le jeu fluide';bannerT=3}}last=now;if(state==='play')update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
+$('load').remove();
+</script>
+<script>
+/* deux images d'attente : le message de chargement est alors bien à l'écran */
+requestAnimationFrame(()=>requestAnimationFrame(()=>{const c=document.createElement('script');c.textContent=document.getElementById('main').textContent;document.body.appendChild(c)}));
 </script>
 </body>
 </html>
