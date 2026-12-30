@@ -24,6 +24,7 @@ canvas#gl,#fx{position:fixed;inset:0;width:100%;height:100%}
 #bRe{bottom:calc(164px + env(safe-area-inset-bottom))}
 #bGr{right:calc(84px + env(safe-area-inset-right));bottom:calc(170px + env(safe-area-inset-bottom));background:#3f5a22cc}
 #bWp{bottom:calc(238px + env(safe-area-inset-bottom))}
+#bJp{right:calc(180px + env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));background:#2c4a6acc}
 #bPz{top:calc(8px + env(safe-area-inset-top));left:50%;margin-left:-22px;width:44px;height:36px;border-radius:10px;font-size:15px}
 .m{position:fixed;inset:0;overflow-y:auto;background:#14130fdd;text-align:center;padding:calc(24px + env(safe-area-inset-top)) 18px 40px;box-sizing:border-box}
 .m h1{margin:0;font:900 38px Georgia,serif;letter-spacing:4px;color:#e5c77a}
@@ -44,6 +45,7 @@ a{color:#e5c77a;display:inline-block;margin-top:16px}
  <div id="joy"><div id="knob"></div></div>
  <button class="b r" id="bFire">TIRER</button><button class="b" id="bAim">VISER</button><button class="b" id="bCr">BAISSER</button>
  <button class="b r" id="bRe">CHARGER</button><button class="b" id="bGr">GRENADE</button><button class="b r" id="bWp">ARME</button>
+ <button class="b" id="bJp">SAUTER</button>
  <button class="b" id="bPz">II</button>
 </div>
 <div class="m" id="menu">
@@ -56,7 +58,7 @@ a{color:#e5c77a;display:inline-block;margin-top:16px}
  <button class="side" id="us" style="background:#5a5a32">AMÉRICAINS<small>Fusil Springfield, mitraillette, pistolet</small></button>
  <button class="side" id="de" style="background:#47534c">ALLEMANDS<small>Fusil Mauser, mitraillette MP18, pistolet Luger</small></button>
  <button class="side" id="resume" style="background:#6b4a14" hidden>REPRENDRE</button>
- <p>Gauche : joystick (pousse à fond pour courir). Glisse le doigt à droite pour regarder. Pour sortir d'une tranchée, avance contre le mur. Les alliés ont un point bleu.<br>Clavier : ZQSD/WASD, souris, R, G, C, 1-2-3.</p>
+ <p>Gauche : joystick (pousse à fond pour courir). Glisse le doigt à droite pour regarder. Pour sortir d'une tranchée, avance contre le mur. Les alliés ont un point bleu.<br>Clavier : ZQSD/WASD, souris, Espace (sauter), R, G, C, 1-2-3.</p>
  <a href="index.html">☰ Retour à mes jeux</a>
 </div>
 <script type="text/plain" id="main">
@@ -733,7 +735,7 @@ function start(sd){audio();side=sd;SOL=[];FXs=[];PS=[];GR=[];SHELL=[];feed=[];ti
  P={team:side,player:true,kills:0,deaths:0,wi:0,gren:4,yaw:0,pitch:0,vy:0,ads:false,crouch:false,cool:0,re:0,hp:100,kick:0,bob:0};
  respawn();banner='Tiens la ligne, puis traverse !';bannerT=4;resume()}
 function respawn(){const h=homeZ(side),x=rnd(20,-20);
- Object.assign(P,{x,z:lineZ(68*h,x)-h*1,hp:100,dead:0,yaw:h>0?0:Math.PI,pitch:0,ammo:WP.map(w=>w.mag),res:WP.map(w=>w.res),gren:4,re:0,last:0,safe:3});P.y=ground(P.x,P.z)}
+ Object.assign(P,{x,z:lineZ(68*h,x)-h*1,hp:100,dead:0,air:false,vy:0,yaw:h>0?0:Math.PI,pitch:0,ammo:WP.map(w=>w.mag),res:WP.map(w=>w.res),gren:4,re:0,last:0,safe:3});P.y=ground(P.x,P.z)}
 const eyeH=s=>s.player?(s.crouch?1.05:1.65):(s.crouch?1:1.55);
 
 /* ---------- tir ---------- */
@@ -818,6 +820,11 @@ function ai(s,dt){
  else if(!shooting&&!s.path.length){s.yaw=homeZ(s.team)>0?0:Math.PI;if(s.attack&&Math.random()<dt*.05){s.path=[[clamp(s.x+rnd(30,-30),-100,100),clamp(s.z+rnd(30,-30),-140,140)]]}}
  const gy=ground(s.x,s.z);s.y+=(gy-s.y)*Math.min(1,dt*9)}
 function blocked(x,z,y){for(const b of OB)if(x>b[0]-.35&&x<b[3]+.35&&z>b[2]-.35&&z<b[5]+.35&&y<b[4]-.3&&y+1.5>b[1])return true;return false}
+/* sol sous les pieds : terrain, ou dessus d'une caisse sur laquelle on a sauté */
+function floorAt(x,z,y){let f=ground(x,z);for(const b of OB)if(x>b[0]-.3&&x<b[3]+.3&&z>b[2]-.3&&z<b[5]+.3&&y>=b[4]-.35&&b[4]>f)f=b[4];return f}
+function jump(){if(!P||P.dead||P.air)return;P.air=true;P.vy=5.2;
+ if(P.crouch){P.crouch=false;$('bCr').style.background=''}
+ sfx(Math.abs(P.z)<52&&P.y<WL+.05?'stepWater':'stepMud',.35,{rate:1.3})}
 function move(s,dx,dz){const x=clamp(s.x+dx,-114,114),z=clamp(s.z+dz,-170,170);
  if(!blocked(x,s.z,s.y))s.x=x;if(!blocked(s.x,z,s.y))s.z=z}
 
@@ -836,11 +843,17 @@ function update(dt){T+=dt;stepSmoke(dt);
   P.moving=m>.1;
   if(P.moving){const run=(m>.95&&my>.5&&!P.crouch&&!P.ads),v=(run?6.2:P.crouch||P.ads?2.2:4)/Math.max(1,m);
    const sn=Math.sin(P.yaw),cs=Math.cos(P.yaw),wx=mx*cs-my*sn,wz=-mx*sn-my*cs;
-   let k=v*dt;if(ground(P.x+wx*.7,P.z+wz*.7)-P.y>.45)k*=.4;
-   if(WIRE.some(w=>Math.abs(w[0]-P.x)<1.6&&Math.abs(w[1]-P.z)<.8))k*=.35;
+   let k=v*dt;if(!P.air&&ground(P.x+wx*.7,P.z+wz*.7)-P.y>.45)k*=.4;
+   if(P.y-ground(P.x,P.z)<.45&&WIRE.some(w=>Math.abs(w[0]-P.x)<1.6&&Math.abs(w[1]-P.z)<.8))k*=.35;
    move(P,wx*k,wz*k);const b0=Math.floor(P.bob/Math.PI);P.bob+=dt*v*2.1;
-   if(Math.floor(P.bob/Math.PI)!==b0){const wetStep=Math.abs(P.z)<52&&ground(P.x,P.z)<WL+.03,wood_=Math.abs(P.z)>60&&P.y<-1.3;sfx(wetStep?'stepWater':wood_?'stepWood':'stepMud',(P.crouch?.14:.3),{rate:rnd(1.15,.85),pan:b0&1?.15:-.15})}}
-  const gy=ground(P.x,P.z);P.y+=(gy-P.y)*Math.min(1,dt*(gy>P.y?7:11));
+   if(!P.air&&Math.floor(P.bob/Math.PI)!==b0){const wetStep=Math.abs(P.z)<52&&ground(P.x,P.z)<WL+.03,wood_=Math.abs(P.z)>60&&P.y<-1.3;sfx(wetStep?'stepWater':wood_?'stepWood':'stepMud',(P.crouch?.14:.3),{rate:rnd(1.15,.85),pan:b0&1?.15:-.15})}}
+  const gy=floorAt(P.x,P.z,P.y);
+  if(P.air){P.vy-=13*dt;P.y+=P.vy*dt;
+   if(P.vy<=0&&P.y<=gy){P.air=false;const hard=P.vy<-3;P.vy=0;if(gy-P.y<.4)P.y=gy;if(hard){shake=Math.max(shake,.18);sfx(gy<WL+.05&&Math.abs(P.z)<52?'stepWater':'stepMud',.6,{rate:.8})}}
+   /* contre une paroi : on s'agrippe et on se hisse */
+   else if(gy>P.y)P.y+=(gy-P.y)*Math.min(1,dt*9)}
+  else if(P.y-gy>.6){P.air=true;P.vy=0}
+  else P.y+=(gy-P.y)*Math.min(1,dt*(gy>P.y?7:11));
   if(T-P.last>5&&P.hp<100)P.hp=Math.min(100,P.hp+dt*18);
   /* caisses de munitions à l'arrière des lignes */
   if(Math.abs(Math.abs(P.z)-104)<5&&Math.sign(P.z)===homeZ(side)&&(P.res[0]<30||P.res[1]<60||P.gren<2)){P.res=WP.map(w=>w.res);P.gren=4;banner='Munitions ravitaillées';bannerT=2}}
@@ -1031,7 +1044,7 @@ addEventListener('pointerdown',e=>{if(state!=='play')return;audio();const id=e.t
  if(id==='joy'||id==='knob'){joyId=e.pointerId;joyMove(e)}
  else if(id==='bFire'){fireId=e.pointerId;keys.fire=true;lx=e.clientX;ly=e.clientY}
  else if(id==='bAim')P.ads=!P.ads;else if(id==='bCr'){P.crouch=!P.crouch;e.target.style.background=P.crouch?'#a98d3ecc':''}
- else if(id==='bRe')reload();else if(id==='bGr')grenade();else if(id==='bWp')nextWeapon();else if(id==='bPz')pause();
+ else if(id==='bJp')jump();else if(id==='bRe')reload();else if(id==='bGr')grenade();else if(id==='bWp')nextWeapon();else if(id==='bPz')pause();
  else{lookId=e.pointerId;lx=e.clientX;ly=e.clientY}});
 addEventListener('pointermove',e=>{if(state!=='play')return;
  if(document.pointerLockElement===cv){look(e.movementX*.4,e.movementY*.4);return}
@@ -1041,8 +1054,8 @@ function up(e){if(e.pointerType==='mouse')keys.fire=false;if(e.pointerId===joyId
 addEventListener('pointerup',up);addEventListener('pointercancel',up);
 const KM={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',ArrowUp:'w',ArrowLeft:'a',ArrowDown:'s',ArrowRight:'d'};
 addEventListener('keydown',e=>{if(state!=='play')return;if(KM[e.code])keys[KM[e.code]]=true;
- else if(e.code==='Space'){keys.fire=true;e.preventDefault()}else if(e.code==='KeyR')reload();else if(e.code==='KeyG')grenade();else if(e.code==='KeyC')P.crouch=!P.crouch;else if(e.code==='Escape')pause();else if(/^Digit[123]$/.test(e.code))nextWeapon(+e.code[5]-1)});
-addEventListener('keyup',e=>{if(KM[e.code])keys[KM[e.code]]=false;if(e.code==='Space')keys.fire=false});
+ else if(e.code==='Space'){jump();e.preventDefault()}else if(e.code==='KeyF')keys.fire=true;else if(e.code==='KeyR')reload();else if(e.code==='KeyG')grenade();else if(e.code==='KeyC')P.crouch=!P.crouch;else if(e.code==='Escape')pause();else if(/^Digit[123]$/.test(e.code))nextWeapon(+e.code[5]-1)});
+addEventListener('keyup',e=>{if(KM[e.code])keys[KM[e.code]]=false;if(e.code==='KeyF')keys.fire=false});
 addEventListener('contextmenu',e=>e.preventDefault());
 for(const ev of['gesturestart','dblclick'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(!e.target.closest('.m'))e.preventDefault()},{passive:false});
