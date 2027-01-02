@@ -46,6 +46,11 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 <button class="b hide" id="act" style="right:90px;bottom:98px;background:#14c4aa"></button>
 <button class="b hide" id="grab" style="right:90px;bottom:26px;background:#e8871e"></button>
 <button class="b" id="hit" style="right:166px;bottom:26px">Frapper</button>
+<button class="b" id="laser" style="right:242px;bottom:26px;background:#b3123f">Laser</button>
+<button class="b" id="bossBtn" style="left:12px;top:176px;width:56px;height:56px">Robot<br>géant</button>
+<div id="nrj" style="position:absolute;left:14px;right:14px;bottom:8px;height:8px;border-radius:5px;background:#0008;overflow:hidden;pointer-events:none"><i style="display:block;height:100%;width:100%;background:#5ce1ff"></i></div>
+<div id="boss" class="p hide" style="left:80px;right:12px;top:172px;pointer-events:none;text-align:center"></div>
+<div id="aim" class="hide" style="position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-11px;border:2px solid #ff6b8b;border-radius:50%;pointer-events:none"></div>
 <button class="b" id="turbo" style="right:14px;bottom:26px">Turbo</button>
 <div id="start"><a class="home" href="index.html">☰ Mes jeux</a><h1>BRIO</h1><p>Pouce gauche : se déplacer<br>Glisser à droite : tourner la caméra<br>▲ ▼ : voler et atterrir<br>Approche-toi des gens, des objets et des portes<br>Suis le rayon doré pour ta mission</p><p style="color:#7ffcff;font-size:20px">Touche pour décoller</p></div>
 <script>
@@ -72,7 +77,7 @@ float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.55+noise(p*2.13+7.1)*.3+noise(p*4.37+3.7)*.15;} /* bruit fractal */
-uniform vec3 SUN;uniform float gold;
+uniform vec3 SUN;uniform float gold,space;
 /* ciel à grande dynamique (HDR), calculé : dégradé, soleil bien plus lumineux que 1, nuages, étoiles */
 vec3 hdrSky(vec3 r,float clouds){
  float up=clamp(r.y,0.,1.),sd=max(dot(r,SUN),0.),over=wet;
@@ -86,7 +91,14 @@ vec3 hdrSky(vec3 r,float clouds){
  vec3 n=mix(vec3(.022,.032,.075),vec3(.004,.007,.025),up);
  if(clouds>.5){vec2 st=r.xz/(abs(r.y)+.4)*90.;n+=vec3(step(.993,h(floor(st))))*.7*smoothstep(.05,.3,r.y)*(1.-over);
   float m=max(dot(r,SUN),0.);n+=vec3(.7,.78,1.)*(smoothstep(.9993,.9996,m)*2.+pow(m,60.)*.08)*(1.-over);}
- return mix(c,n,night);
+ vec3 o=mix(c,n,night);
+ if(space>0.){ /* en haute altitude : noir, étoiles et halo bleu de l'atmosphère */
+  vec2 st=r.xz/(abs(r.y)+.35)*110.;
+  vec3 sp=vec3(.003,.005,.018)+vec3(step(.99,h(floor(st))))*.9*step(.5,clouds);
+  sp=mix(sp,vec3(.05,.16,.36),smoothstep(-.1,-.4,r.y));
+  sp+=vec3(.22,.52,1.)*exp(-abs(r.y+.1)*11.)*.75+vec3(1.,.9,.7)*pow(sd,900.)*12.;
+  o=mix(o,sp,space);}
+ return o;
 }
 vec3 env(vec3 r,float rough){ /* éclairage venant du ciel (ou de la pièce) */
  vec3 outd=hdrSky(r,0.);outd=mix(outd,vec3(.13,.11,.10)*mix(1.,.15,night),clamp(-r.y*4.+.1,0.,1.));
@@ -265,7 +277,7 @@ void main(){
 }`));
 gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pg));gl.useProgram(pg);
 const A=['p','n','c','m','e'].map(n=>{const a=gl.getAttribLocation(pg,n);gl.enableVertexAttribArray(a);return a});
-const U={};['V','M','tint','sky','alpha','eye','mat','detail','indoor','night','emap','fogAmt','time','dome','wet','planeY','pass','mirrorOn','rmap','res','smap','LV','shadowOn','volOn','ob[0]','who[0]','breeze','SUN','gold','lamps[0]','bo[0]','bd[0]'].forEach(n=>U[n]=gl.getUniformLocation(pg,n));
+const U={};['V','M','tint','sky','alpha','eye','mat','detail','indoor','night','emap','fogAmt','time','dome','wet','planeY','pass','mirrorOn','rmap','res','smap','LV','shadowOn','volOn','ob[0]','who[0]','breeze','SUN','gold','lamps[0]','bo[0]','bd[0]','space'].forEach(n=>U[n]=gl.getUniformLocation(pg,n));
 /* matériau de chaque couleur : [rugosité, métal] ; métal 2 = émissif */
 const MATS={0x35507a:[.08,.65],0x9fdcff:[.06,.7],0x8fd0ff:[.15,.4],0x55c8f0:[.05,.35],0x7fe4ff:[.08,.3],0xffe08a:[.4,2],
  0xd5d9e6:[.28,.95],0x9aa0b5:[.45,.2],0x44485c:[.35,.8],0x777788:[.9,0],0xffb020:[.22,.9],0xffd166:[.3,.85],0x181a24:[.75,0],
@@ -709,7 +721,7 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.setPointerCapture(e.
 cv.addEventListener('pointermove',e=>{
  if(finger&&e.pointerId==finger.id){dragCloth(e);return}
  if(joy&&e.pointerId==joy.id){let dx=(e.clientX-joy.x)/50,dy=(e.clientY-joy.y)/50,l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}joy.dx=dx;joy.dy=dy;$('joy').firstChild.style.transform=`translate(${dx*40}px,${dy*40}px)`}
- else if(look&&e.pointerId==look.id){cam.yaw-=(e.clientX-look.x)*.008;cam.pitch=clamp(cam.pitch+(e.clientY-look.y)*.006,-.25,1.2);look.x=e.clientX;look.y=e.clientY}});
+ else if(look&&e.pointerId==look.id){cam.yaw-=(e.clientX-look.x)*.008;cam.pitch=clamp(cam.pitch+(e.clientY-look.y)*.006,-.7,1.2);look.x=e.clientX;look.y=e.clientY}});
 const release=e=>{if(finger&&e.pointerId==finger.id)dropCloth();if(joy&&e.pointerId==joy.id){joy=null;$('joy').classList.add('hide')}if(look&&e.pointerId==look.id)look=null};
 cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',release);
 const km={ArrowUp:'f',ArrowDown:'b',ArrowLeft:'l',ArrowRight:'r',' ':'up',Shift:'dn'};
@@ -731,8 +743,8 @@ function update(dt){
  let ix=(joy?joy.dx:0)+(keys.r?1:0)-(keys.l?1:0),iz=(joy?joy.dy:0)+(keys.b?1:0)-(keys.f?1:0);
  const l=Math.min(1,Math.hypot(ix,iz));
  if(antic){antic.t+=dt;if(antic.t>=antic.dur){const f=antic.fn;antic=null;f()}}
- if(keys.turbo&&!turboWas&&l>.05)prepare('dash',.2,()=>{sound(200,.35,900)});turboWas=!!keys.turbo;
- const sp=(keys.turbo?30:me.y>.5?15:9)*(scene>=0?.6:1)*(slam?0:antic?(antic.type=='jump'||antic.type=='slam'?0:.25):1);
+ const turbo=keys.turbo&&!tired;if(turbo&&!turboWas&&l>.05)prepare('dash',.2,()=>{sound(200,.35,900)});turboWas=!!turbo;
+ const sp=(turbo?30:me.y>.5?15:9)*(scene>=0?.6:1)*(slam?0:antic?(antic.type=='jump'||antic.type=='slam'?0:.25):1);
  /* virage incliné : en vol, le cap tourne progressivement et Brio se penche vers l’intérieur du virage */
  let turnRate=0;const airborneNow=me.y-me.floor>.5;
  if(l>.05){const c=Math.cos(cam.yaw),s=Math.sin(cam.yaw),wx=ix*c+iz*s,wz=-ix*s+iz*c,n=Math.hypot(wx,wz),goal=Math.atan2(wx,wz),diff=Math.atan2(Math.sin(goal-me.a),Math.cos(goal-me.a));
@@ -747,10 +759,10 @@ function update(dt){
  const grounded=me.y-me.floor<.05;
  if(keys.up&&grounded&&!launch&&!slam&&scene<0)prepare('jump',.24,()=>{launch=.32;sound(180,.3,700);for(let i=0;i<22;i++){const a=i/22*6.28;emit(me.x,me.floor+.12,me.z,Math.cos(a)*5,rnd(.3,1.5),Math.sin(a)*5,rnd(.35,.7),rnd(.1,.2),0xbfc3cf,false,5)}});
  const oy=me.y,waiting=antic&&antic.type=='jump';
- me.y+=((keys.up&&!waiting?1:0)-(keys.dn?1:0))*(keys.turbo?22:11)*dt;
+ me.y+=((keys.up&&!waiting?1:0)-(keys.dn?1:0))*(turbo?22:11)*dt;
  if(antic&&antic.type=='slam')me.y=oy;if(slam){me.y=oy-55*dt;launch=0}
  if(launch>0){me.y+=launch*45*dt;launch=Math.max(0,launch-dt)}
- me.y=Math.min(me.y,scene>=0?3:60);
+ me.y=Math.min(me.y,scene>=0?3:220);
  const floor=collide(me,.7,oy);if(me.y<floor)me.y=floor;me.floor=floor;
  if(slam&&me.y-floor<.01)impact();
  /* réception : les genoux amortissent */
@@ -778,6 +790,7 @@ function update(dt){
  const g=held?(held.kind=='person'||held.kind=='cat'||held.kind=='parcel'||held.mission?'Poser':'Lancer'):nearest(e=>true,e2range())?'Porter':null,gb=$('grab');
  gb.classList.toggle('hide',!g);if(g&&gb.textContent!=g)gb.textContent=g;
  if(toastT>0&&(toastT-=dt)<=0)$('toast').classList.add('hide');
+ powers(dt,turbo);
  if(M.done())win();
 }
 
@@ -1045,7 +1058,7 @@ function drawScene(e){
  gl.uniform1f(U.detail,1);sway(scene<0);
  draw(scene<0?cityMesh:room(builds[scene]),ID);gl.uniform1f(U.detail,0);sway(false);
  for(const o of ents)if(o.sc==scene&&Math.hypot(o.x-me.x,o.z-me.z)<120)drawEnt(o);
- drawHero();drawCloth(cape);drawFractures();
+ drawHero();drawCloth(cape);drawFractures();drawBoss();
  if(scene<0){for(const [x,y,z,w,h,d] of poles)draw(box(0xd5d9e6),TRS(x,y,z,0,w,h,d));for(const h of hung)if(h.c.ready)drawCloth(h.c)}
  if(fire&&scene<0){const k=Math.max(0,fire.hp)/100;for(let i=0;i<14;i++){const u=(T*1.4+i*.37)%1,s=(1-u)*3*k+.2;draw(ball(i%3?0xff7a1a:0xffd23a),TRS(fire.x+Math.sin(i*2.4)*4,fire.y+u*5*k+.5,fire.z+Math.cos(i*3.1)*4,0,s,s*1.4,s))}}
 }
@@ -1249,13 +1262,13 @@ const onRoof=()=>scene<0&&solids.some(s=>Math.abs(me.x-s.x)<s.w/2+.7&&Math.abs(m
 function render(){
  const dpr=Math.min(devicePixelRatio||1,1.5),W=cv.clientWidth*dpr|0,H=cv.clientHeight*dpr|0;if(cv.width!=W||cv.height!=H){cv.width=W;cv.height=H}
  if(!frame||frame.w!=W||frame.h!=H){if(frame){gl.deleteTexture(frame.tex);gl.deleteFramebuffer(frame.fb);gl.deleteRenderbuffer(frame.depth)}frame=renderTarget(W,H,3,gl.LINEAR)}
- gl.bindFramebuffer(gl.FRAMEBUFFER,frame.fb);gl.viewport(0,0,W,H);const sky=scene<0?[.56,.81,1].map((v,i)=>{const w=v+([.95,.58,.38][i]-v)*gold,d=w+([.38,.43,.51][i]-w)*wet;return d+([.04,.06,.14][i]-d)*night}):[.09,.1,.2];gl.uniform1f(U.wet,scene<0?wet:0);gl.uniform1f(U.night,night);gl.uniform1f(U.gold,scene<0?gold*(1-night):0);gl.uniform3fv(U.SUN,sunDir());gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.uniform3fv(U.sky,sky);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,frame.fb);gl.viewport(0,0,W,H);const sky=scene<0?[.56,.81,1].map((v,i)=>{const w=v+([.95,.58,.38][i]-v)*gold,d=w+([.38,.43,.51][i]-w)*wet;return d+([.04,.06,.14][i]-d)*night}):[.09,.1,.2];gl.uniform1f(U.wet,scene<0?wet:0);const space=scene<0?clamp((me.y-70)/100,0,1):0;gl.uniform1f(U.space,space);sky.forEach((v,i)=>sky[i]=v+([.003,.005,.018][i]-v)*space);gl.uniform1f(U.night,night);gl.uniform1f(U.gold,scene<0?gold*(1-night):0);gl.uniform3fv(U.SUN,sunDir());gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.uniform3fv(U.sky,sky);
  const dtc=clamp(T-arm.T,0,.1);arm.T=T;
  const goal=[me.x,me.y+2.6,me.z];
  if(!arm.t||arm.sc!==scene||Math.hypot(goal[0]-arm.t[0],goal[1]-arm.t[1],goal[2]-arm.t[2])>9){arm.t=goal.slice();arm.len=null;arm.pitch=null;arm.sc=scene;arm.cut=true}
  /* le pivot suit Brio avec un léger retard, comme au bout d'un ressort */
  for(let i=0;i<3;i++)arm.t[i]+=(goal[i]-arm.t[i])*(1-Math.exp(-(i==1?9:12)*dtc));
- const t=arm.t.slice(),dist=scene>=0?11:12+rush*4;
+ const t=arm.t.slice(),aimFrom=t,dist=scene>=0?11:12+rush*4;
  const inside=(x,y,z)=>solids.some(b=>b.h>2&&b.w>2&&y<b.h+.5&&Math.abs(x-b.x)<b.w/2+.5&&Math.abs(z-b.z)<b.d/2+.5);
  const reach=dist*(1-.28*lens); /* en grand angle, la caméra se rapproche : le décor paraît plus vaste */
  let dir,d=-1;
@@ -1270,9 +1283,9 @@ function render(){
   d=arm.len;dir=v}
  let e=[t[0]+dir[0]*d,Math.max(.6,t[1]+dir[1]*d),t[2]+dir[2]*d];
  if(scene>=0){e=[clamp(e[0],-8.5,8.5),Math.max(e[1],4),e[2]]}
- camEye=e.slice();
+ camEye=e.slice();{const v=[aimFrom[0]-e[0],aimFrom[1]-e[1],aimFrom[2]-e[2]],n=Math.hypot(...v)||1;camDir=v.map(a=>a/n)}
  if(shake>0){const k=shake*shake*1.6;for(const a of[e,t]){a[0]+=rnd(-k,k);a[1]+=rnd(-k,k)}}
- const V=mul(rz(scene<0?(me.bank||0)*.17:0),view(e,t)); /* la caméra penche un peu avec lui */gl.uniform1f(U.indoor,scene<0?0:1);gl.uniform1f(U.time,T);gl.uniform1f(U.fogAmt,scene<0?fog:0);
+ const V=mul(rz(scene<0?(me.bank||0)*.17:0),view(e,t)); /* la caméra penche un peu avec lui */gl.uniform1f(U.indoor,scene<0?0:1);gl.uniform1f(U.time,T);gl.uniform1f(U.fogAmt,scene<0?fog*(1-clamp((me.y-50)/60,0,1)):0);
  const close=lampList.map(l=>[Math.hypot(l[0]-me.x,l[2]-me.z),l]).sort((a,b)=>a[0]-b[0]).slice(0,8);
  gl.uniform3fv(U['lamps[0]'],new Float32Array(close.flatMap(c=>c[1])));
  /* 3 projecteurs sur les plus hauts toits + les 3 lampadaires les plus proches */
@@ -1313,7 +1326,7 @@ function render(){
  drawScene(e);gl.uniform1f(U.mirrorOn,0);
  if(scene<0)for(const b of spots){draw(box(0x44485c),TRS(b.x,b.h+.4,b.z,0,1.3,.8,1.3));draw(box(0xdfeaff),TRS(b.x,b.h+.85,b.z,0,.8,.15,.8))}
  if(water)for(let i=0;i<14;i++){const u=(T*2+i/14)%1;draw(ball(0x7fe4ff),TRS(me.x+(fire.x-me.x)*u,me.y+2+(fire.y+1-me.y-2)*u,me.z+(fire.z-me.z)*u,0,.3+u,.3+u,.3+u))}
- drawParticles();drawRain();drawBooms();if(showBones)drawBones(skeleton(heroMatrix(),me.pose||restPose()));drawWisps();if(showLine)drawLine(skeleton(heroMatrix(),me.pose||restPose()),me);
+ drawParticles();drawRain();drawBooms();drawPowers();if(showBones)drawBones(skeleton(heroMatrix(),me.pose||restPose()));drawWisps();if(showLine)drawLine(skeleton(heroMatrix(),me.pose||restPose()),me);
  /* rayon doré vers l'objectif */
  let tg=fire||(M.obj&&M.obj!==held?M.obj:M.dest);
  if(tg){let {x,y,z}=tg,sc=fire?-1:tg.sc;
@@ -1330,6 +1343,101 @@ let last=0;
 function loop(t){frameNo++;const dt=Math.min(.05,(t-last)/1000||0);last=t;if(impactT>0)impactT-=dt;
  if(freeze>0){freeze-=dt;render();requestAnimationFrame(loop);return}
  if(started)update(dt);else T+=dt;updateBoom(dt);animate(dt);fabric(dt);rain(dt);updateWind(dt);particles(dt);updateFractures(dt);const hl=me.y-me.floor>1.5&&!held?'Impact':'Frapper';if($('hit').textContent!=hl)$('hit').textContent=hl;if(rainVol)rainSound(rainGoal&&scene<0);night+=(nightGoal-night)*Math.min(1,dt*2.5);gold+=(goldGoal-gold)*Math.min(1,dt*2);lens+=(lensGoal-lens)*Math.min(1,dt*4);rush+=((me.speed>16?1:0)-rush)*Math.min(1,dt*4);fog+=(FOGS[fogStep][1]-fog)*Math.min(1,dt*2);render();requestAnimationFrame(loop)}
+/* ---------- super-pouvoirs : énergie, laser, robot géant ---------- */
+let energy=100,tired=false,laserOn=false,beamEnd=null,camDir=[0,0,1],boss=null,orbs=[],scorch=[],burnT=0;
+$('laser').addEventListener('pointerdown',e=>{e.preventDefault();laserOn=true;$('laser').setPointerCapture(e.pointerId)});
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>$('laser').addEventListener(t,()=>laserOn=false));
+addEventListener('keydown',e=>{if(e.key=='l')laserOn=true});addEventListener('keyup',e=>{if(e.key=='l')laserOn=false});
+$('bossBtn').addEventListener('pointerdown',e=>{e.preventDefault();if(!boss&&scene<0)spawnBoss()});
+function spawnBoss(){
+ boss={x:0,y:13,z:-14,a:0,t:0,cd:3,fall:0,vy:0,wp:[{l:[0,.4,2],hp:100},{l:[-4.3,2.4,.8],hp:100},{l:[4.3,2.4,.8],hp:100}]};
+ $('bossBtn').classList.add('hide');toast('Robot géant ! Vise les 3 points orange au laser.');sound(70,1.2,30);shake=.5;
+}
+function wpPos(w){const c=Math.cos(boss.a),s=Math.sin(boss.a),[x,y,z]=w.l;return[boss.x+x*c+z*s,boss.y+y,boss.z-x*s+z*c]}
+function burst(x,y,z,n,col){for(let i=0;i<n;i++)emit(x,y,z,rnd(-9,9),rnd(-4,9),rnd(-9,9),rnd(.3,1),rnd(.12,.35),col||pick([0xffd23a,0xff7a1a,0xfff3b0]),true,6)}
+function hurt(w,d){
+ if(w.hp<=0)return;w.hp-=d;
+ if(w.hp<=0){const p=wpPos(w);burst(...p,60);shake=.4;impactFrame(p[0],p[1],p[2],.12);sound(120,.6,25);
+  if(boss.wp.every(q=>q.hp<=0)){boss.fall=.01;orbs.length=0;toast('Le robot s’effondre !')}else toast('Point faible détruit !')}
+}
+/* ce que vise le centre de l’écran : un point faible proche du viseur, sinon la première chose touchée */
+function aimAt(){
+ const o=camEye,d=camDir;
+ if(boss&&!boss.fall){let best=null,ba=.45;
+  for(const w of boss.wp){if(w.hp<=0)continue;const p=wpPos(w),v=[p[0]-o[0],p[1]-o[1],p[2]-o[2]],n=Math.hypot(...v),a=Math.acos(clamp((v[0]*d[0]+v[1]*d[1]+v[2]*d[2])/n,-1,1));
+   if(n<110&&a<ba){ba=a;best={p,w}}}
+  if(best)return best}
+ const start=Math.hypot(me.x-o[0],me.y+2.6-o[1],me.z-o[2])+1.5;
+ for(let s=start;s<start+80;s+=.4){const x=o[0]+d[0]*s,y=o[1]+d[1]*s,z=o[2]+d[2]*s;
+  if(y<.05)return{p:[x,.05,z],solid:1};
+  const e=ents.find(e=>e.sc==scene&&e!==held&&e.kind!='person'&&e.kind!='cat'&&!e.mission&&Math.hypot(e.x-x,e.y+.8-y,e.z-z)<(e.kind=='car'?2:1.1));
+  if(e)return{p:[x,y,z],e};
+  if(scene<0&&solids.some(b=>y<b.h&&Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2))return{p:[x,y,z],solid:1};
+ }
+ return{p:[o[0]+d[0]*(start+80),o[1]+d[1]*(start+80),o[2]+d[2]*(start+80)]};
+}
+function powers(dt,turbo){
+ const firing=laserOn&&!tired&&!held;
+ energy+=((firing?-20:0)+(turbo&&me.speed>16?-8:0)||(me.y-me.floor<.1?30:14))*dt;
+ energy=clamp(energy,0,100);if(energy<=0&&!tired){tired=true;toast('Plus d’énergie : laisse-la remonter.')}if(tired&&energy>25)tired=false;
+ const bar=$('nrj').firstChild;bar.style.width=energy+'%';bar.style.background=tired?'#ff4d6d':'#5ce1ff';
+ beamEnd=null;$('aim').classList.toggle('hide',!laserOn);
+ if(firing){
+  const hit=aimAt();beamEnd=hit.p;const dx=hit.p[0]-me.x,dz=hit.p[2]-me.z;if(me.speed<1)me.a=Math.atan2(dx,dz);
+  if((burnT-=dt)<=0){burnT=.09;sound(900,.08,500);
+   for(let i=0;i<5;i++)emit(...hit.p,rnd(-4,4),rnd(-1,5),rnd(-4,4),rnd(.2,.5),rnd(.07,.16),pick([0xffd23a,0xff7a1a,0xfff3b0]),true,9);
+   if(hit.solid){scorch.push({p:hit.p,t:9,sc:scene});if(scorch.length>50)scorch.shift()}}
+  if(hit.w)hurt(hit.w,45*dt);
+  const e=hit.e;
+  if(e){if(e.kind=='crate'){e.broken=1.2;burst(e.x,e.y+.6,e.z,25)}
+   else{delete e.drive;const l=Math.hypot(dx,dz)||1;e.vx=dx/l*12;e.vz=dz/l*12;e.vy=6;burst(e.x,e.y+1,e.z,14)}}
+ }
+ for(let i=scorch.length-1;i>=0;i--)if((scorch[i].t-=dt)<=0)scorch.splice(i,1);
+ if(!boss)return;
+ const b=$('boss');b.classList.toggle('hide',scene>=0);
+ const txt='ROBOT '+boss.wp.map(w=>w.hp>0?Math.ceil(w.hp)+' %':'✖').join('  ·  ');if(b.textContent!=txt)b.textContent=txt;
+ boss.t+=dt;
+ if(boss.fall){boss.vy-=16*dt;boss.y+=boss.vy*dt;
+  if(Math.random()<dt*20)burst(boss.x+rnd(-3,3),boss.y+rnd(-3,3),boss.z+rnd(-2,2),6);
+  if(boss.y<=4){fracture(boss.x,.08,boss.z,2);burst(boss.x,3,boss.z,120);shake=.8;sound(70,1,22);impactFrame(boss.x,3,boss.z,.2);
+   stars+=5;hud();toast('Robot vaincu ! +5 étoiles');boss=null;b.classList.add('hide');$('bossBtn').classList.remove('hide')}
+  return}
+ /* il flotte en rond au-dessus du parc et se tourne vers Brio */
+ boss.x=Math.sin(boss.t*.18)*12;boss.z=-Math.cos(boss.t*.18)*14;boss.y=13+Math.sin(boss.t*1.1)*.8;
+ const want=Math.atan2(me.x-boss.x,me.z-boss.z);boss.a+=Math.atan2(Math.sin(want-boss.a),Math.cos(want-boss.a))*Math.min(1,dt*1.5);
+ if(scene<0&&(boss.cd-=dt)<=0){boss.cd=2.6;const p=wpPos(boss.wp[0]),v=[me.x-p[0],me.y+1.2-p[1],me.z-p[2]],n=Math.hypot(...v)||1;
+  if(n<70){orbs.push({x:p[0],y:p[1],z:p[2],vx:v[0]/n*15,vy:v[1]/n*15,vz:v[2]/n*15,t:5});sound(300,.3,90)}}
+ for(let i=orbs.length-1;i>=0;i--){const q=orbs[i];q.t-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;
+  const hit=scene<0&&Math.hypot(q.x-me.x,q.y-me.y-1.2,q.z-me.z)<1.5;
+  if(hit){energy=Math.max(0,energy-18);shake=.35;burst(q.x,q.y,q.z,20,0xff3b5c);sound(100,.3,40)}
+  if(hit||q.t<=0||q.y<0)orbs.splice(i,1)}
+ /* un coup de poing tout près d’un point faible le frappe aussi */
+ if(punch>0&&!boss.punched){boss.punched=true;for(const w of boss.wp){const p=wpPos(w);if(w.hp>0&&Math.hypot(p[0]-me.x,p[1]-me.y-1.5,p[2]-me.z)<4){hurt(w,34);burst(...p,20);break}}}
+ if(boss&&punch<=0)boss.punched=false;
+}
+function drawBoss(){
+ if(scene>=0)return;
+ for(const s of scorch)if(s.sc<0)draw(ball(0x181a24),TRS(s.p[0],s.p[1],s.p[2],0,.45,.45,.45));
+ if(!boss)return;
+ const P=TRS(boss.x,boss.y,boss.z,boss.a,1,1,1),m=(col,x,y,z,w,h,d)=>part(P,box(col),x,y,z,w,h,d);
+ m(0x44485c,0,0,0,6,5.4,3);m(0x9aa0b5,0,.4,1.5,4.2,3.2,.4);m(0x9aa0b5,0,3.9,0,2.8,2,2.4);m(0xff3b5c,0,4,1.25,2,.45,.2);
+ m(0x44485c,0,-3.4,0,3.6,1.6,2.2);
+ for(const k of[-1,1]){m(0x9aa0b5,k*4.3,2.4,0,2.4,2.2,2.4);m(0x44485c,k*4.6,-.4,0,1.4,3.6,1.4);m(0x9aa0b5,k*4.7,-3,.2,2,1.8,2);
+  m(0x44485c,k*1.4,-5.6,0,1.6,3.2,1.6);m(0x9aa0b5,k*1.4,-7.4,.3,2.2,1,2.8)}
+ for(const w of boss.wp){const on=w.hp>0,r=on?1.5+Math.sin(T*6)*.12:1.1;
+  withMat(on?[1,2]:[.75,0],()=>draw(ball(on?0xff7a1a:0x181a24),mul(P,TRS(w.l[0],w.l[1],w.l[2],0,r,r,r))))}
+}
+/* rayons des yeux et boules du robot */
+function drawPowers(){
+ for(const q of orbs)withMat([1,2],()=>draw(ball(0xff3b5c),TRS(q.x,q.y,q.z,0,1,1,1)));
+ if(!beamEnd)return;
+ const H=heroMatrix();
+ for(const k of[-.16,.16]){const a=apply(H,k,2.45,.45),d=beamEnd.map((v,i)=>v-a[i]),l=Math.hypot(...d)||1,z=d.map(v=>v/l);
+  let x=[z[2],0,-z[0]];const n=Math.hypot(...x)||1;x=x.map(v=>v/n);
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  for(const [col,w] of[[0xff3b5c,.13],[0xfff3b0,.05]]){const t=w*(1+Math.sin(T*50)*.15);
+   withMat([1,2],()=>draw(box(col),new Float32Array([x[0]*t,x[1]*t,x[2]*t,0,y[0]*t,y[1]*t,y[2]*t,0,z[0]*l,z[1]*l,z[2]*l,0,a[0]+d[0]/2,a[1]+d[1]/2,a[2]+d[2]/2,1])))}}
+}
 mission();requestAnimationFrame(loop);
 </script>
 </body>
