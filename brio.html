@@ -1018,12 +1018,11 @@ function present(W,H){
  gl.drawArrays(gl.TRIANGLES,0,3);
  gl.disableVertexAttribArray(PP);gl.useProgram(pg);A.forEach(a=>gl.enableVertexAttribArray(a));
 }
-/* particules : étincelles des réacteurs, feuilles qui tombent, lucioles la nuit, poussière à l’atterrissage */
+/* particules : feuilles qui tombent, lucioles la nuit, poussière à l’atterrissage */
 const parts=[],partBuf=gl.createBuffer();let wasHigh=false;
 function emit(x,y,z,vx,vy,vz,life,size,col,glow,grav){if(parts.length<420)parts.push({x,y,z,vx,vy,vz,l:life,max:life,size,c:hex(col),glow,grav})}
 function particles(dt){
  if(scene<0){
-  if(flying())for(let i=0;i<(me.speed>4?3:1);i++)emit(me.x+rnd(-.25,.25),me.y+rnd(-.2,.1),me.z+rnd(-.25,.25),rnd(-.6,.6),rnd(-4,-1.5),rnd(-.6,.6),rnd(.3,.8),rnd(.05,.11),pick([0xffd23a,0xff7a1a,0x7fe4ff]),true,0);
   if(wasHigh&&me.y-me.floor<.05)for(let i=0;i<40;i++){const a=rnd(0,6.28),v=rnd(2,7);emit(me.x,me.floor+.15,me.z,Math.cos(a)*v,rnd(.3,2),Math.sin(a)*v,rnd(.4,.9),rnd(.1,.24),0xbfc3cf,false,5)}
   if(Math.random()<dt*9){const t=pick([[-10,-10],[10,-10],[-10,10],[10,10],[-11,0],[11,0]]);emit(t[0]+rnd(-2,2),rnd(3,5),t[1]+rnd(-2,2),rnd(.2,1),-.7,rnd(-.4,.4),7,.13,pick([0x8bbf4a,0xe59a3c,0xe58fb0]),false,0)}
   if(night>.5&&Math.random()<dt*14)emit(rnd(-13,13),rnd(.5,3),rnd(-13,13),rnd(-.4,.4),rnd(-.2,.3),rnd(-.4,.4),rnd(3,6),.07,0xfff3b0,true,0);
@@ -1245,7 +1244,6 @@ function drawHero(){
  const J=human(me,P,0xe0a57a,0x14c4aa,0x0f9d8a,0xffb020);
  part(J.chest,box(0xffb020,EM.embleme),0,.15,.27,.34,.34,.05);
  part(J.head,box(0x14c4aa,EM.visiere),0,.37,.35,.55,.18,.08);part(J.head,ball(0x2b1d4f),0,.6,-.04,.8,.5,.82);part(J.head,box(0x2b1d4f),.1,.82,.14,.4,.2,.4,-.4);
- if(fly)for(const k of[-.22,.22]){const f=.6+Math.sin(T*30+k*9)*.15;withMat([1,2],()=>part(P,ball(0xffb020),k,-f/2,0,.28,f,.28));part(P,ball(0xfff3b0),k,-.15,0,.18,.4,.18)}
 }
 const onRoof=()=>scene<0&&solids.some(s=>Math.abs(me.x-s.x)<s.w/2+.7&&Math.abs(me.z-s.z)<s.d/2+.7&&Math.abs(me.y-s.h)<.4);
 function render(){
